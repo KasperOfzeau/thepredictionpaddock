@@ -94,6 +94,16 @@ export async function getGlobalLeaderboardRankForUser(
 }
 
 /**
+ * Season points per user_id, read from the same cached ranking as the global
+ * leaderboard. Use this anywhere scores are shown next to the leaderboard
+ * (e.g. pool standings) so both views always show identical numbers.
+ */
+export async function getGlobalSeasonPointsByUser(): Promise<Record<string, number>> {
+  const rankedEntries = await getCachedRankedLeaderboardEntries()
+  return Object.fromEntries(rankedEntries.map((entry) => [entry.user_id, entry.total_points]))
+}
+
+/**
  * Get global leaderboard - top players by season score (current year).
  * Uses admin client so the leaderboard can be shown on the public home page (no RLS block).
  * @param limit - Number of top players to return (default 5)

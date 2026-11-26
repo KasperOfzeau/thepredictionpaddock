@@ -6,7 +6,7 @@ import InviteUserButton from '@/components/InviteUserButton'
 import PoolMembersList from '@/components/PoolMembersList'
 import DeletePoolButton from '@/components/DeletePoolButton'
 import Nav from '@/components/Nav'
-import { getOrComputeSeasonPointsForUsers } from '@/lib/services/seasonScores'
+import { getGlobalSeasonPointsByUser } from '@/lib/services/leaderboard'
 
 const getPoolById = cache(async (id: string) => {
   const supabase = await createClient()
@@ -77,10 +77,11 @@ export default async function PoolDetailPage({ params }: { params: Promise<{ id:
   const currentMember = members?.find(m => m.user_id === user.id)
   const isAdmin = currentMember?.role === 'admin'
 
-  const seasonYear = new Date().getFullYear()
-  const seasonPointsByUser = members.length > 0
-    ? await getOrComputeSeasonPointsForUsers(members.map((m) => m.user_id), seasonYear)
-    : {}
+  // Same cached source as the global leaderboard, so pool and leaderboard scores always match.
+  const globalPointsByUser = members.length > 0 ? await getGlobalSeasonPointsByUser() : {}
+  const seasonPointsByUser = Object.fromEntries(
+    members.map((m) => [m.user_id, globalPointsByUser[m.user_id] ?? 0])
+  )
 
   const membersSortedByScore = [...members].sort((a, b) => {
     const ptsA = seasonPointsByUser[a.user_id] ?? 0

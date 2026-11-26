@@ -1,4 +1,3 @@
-import { unstable_cache } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getLastEvent } from '@/lib/services/meetings'
 import { refreshPointsForSession } from '@/lib/services/scoring'
@@ -152,21 +151,13 @@ async function computeAndPersistSeasonPointsForUsers(
 }
 
 /**
- * Cached per exact (user set, year) combination. This computation refreshes
- * race points from OpenF1 and writes back to the database, so without this
- * cache every caller (pool pages, the leaderboard, profile lookups) would
- * repeat that full pass on every request. Capped to one recompute per minute
- * per user set.
- */
-const getCachedSeasonPointsForUserSet = unstable_cache(
-  computeAndPersistSeasonPointsForUsers,
-  ['season-points-for-user-set'],
-  { revalidate: 60 }
-)
-
-/**
  * Refresh available race points, then recompute and save season points for multiple users.
  * Returns a map of user_id -> points.
+ *
+ * Not cached itself: this is expensive (OpenF1 + DB writes), so callers must
+ * cache around it. The global leaderboard does (60s `unstable_cache`), and pool
+ * pages read from that same cache. A second cache layer here would make the
+ * leaderboard lag an extra cycle and let per-pool entries drift out of sync.
  */
 export async function getOrComputeSeasonPointsForUsers(
   userIds: string[],
@@ -175,5 +166,5 @@ export async function getOrComputeSeasonPointsForUsers(
   if (userIds.length === 0) return {}
 
   const canonicalUserIds = Array.from(new Set(userIds)).sort()
-  return getCachedSeasonPointsForUserSet(canonicalUserIds, year)
+  return computeAndPersistSeasonPointsForUsers(canonicalUserIds, year)
 }
