@@ -1,6 +1,8 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getLastEvent } from '@/lib/services/meetings'
 import { refreshPointsForSession } from '@/lib/services/scoring'
+import { getStoredSeasonOutcome } from '@/lib/services/seasonResults'
+import { scoreSeasonPrediction, type SeasonOutcome, type SeasonPredictionPicks } from '@/lib/seasonScoring'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 const CURRENT_YEAR = new Date().getFullYear()
@@ -62,8 +64,101 @@ async function refreshAvailablePredictionPointsForUsers(
   return updatedUserIds
 }
 
+const PAGE_SIZE = 1000
+
+/** Columns needed to score a season prediction (never the user-writable `points`). */
+const SEASON_PICK_COLUMNS =
+  'id, user_id, points, constructors_1st, constructors_2nd, constructors_3rd, fastest_pitstop_team, ' +
+  'drivers_1st, drivers_2nd, drivers_3rd, most_dnfs_driver, fewest_dnfs_driver, safety_car_count, ' +
+  'most_overtakes_driver, fewest_overtakes_driver'
+
+type SeasonPickRow = SeasonPredictionPicks & { id: string; user_id: string; points: number | null }
+
 /**
- * Compute total prediction points for a user in a given season (sum over races in that year).
+ * Read every row of a query, `PAGE_SIZE` at a time. PostgREST caps responses
+ * (1000 rows by default), so a single select silently truncates large sets.
+ * The query must have a stable order for the pages to line up.
+ */
+async function fetchAllPages<T>(
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
+): Promise<T[]> {
+  const rows: T[] = []
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await fetchPage(from, from + PAGE_SIZE - 1)
+    if (error) throw new Error(error.message)
+    rows.push(...((data ?? []) as T[]))
+    if (!data || data.length < PAGE_SIZE) return rows
+  }
+}
+
+async function fetchSeasonPickRows(supabase: SupabaseClient, year: number): Promise<SeasonPickRow[]> {
+  return fetchAllPages<SeasonPickRow>((from, to) =>
+    supabase
+      .from('season_predictions')
+      .select(SEASON_PICK_COLUMNS)
+      .eq('season_year', year)
+      .order('id')
+      .range(from, to)
+  )
+}
+
+/**
+ * Season prediction score per user, computed from their picks and the stored
+ * season outcome. Empty until the season has an outcome. The `points` column
+ * is deliberately not used: users can write their own row from the browser.
+ */
+async function getSeasonPredictionScores(
+  supabase: SupabaseClient,
+  userIds: string[],
+  year: number
+): Promise<Map<string, number>> {
+  const scores = new Map<string, number>()
+  const outcome = await getStoredSeasonOutcome(year, supabase)
+  if (!outcome) return scores
+
+  const wanted = new Set(userIds)
+  for (const row of await fetchSeasonPickRows(supabase, year)) {
+    if (wanted.has(row.user_id)) scores.set(row.user_id, scoreSeasonPrediction(row, outcome).total)
+  }
+  return scores
+}
+
+/**
+ * Persist `season_predictions.points` (service role) so the column mirrors the
+ * computed score, e.g. for SQL queries. Totals and the UI never read it.
+ * `updated_at` is left alone: it records the user's own last edit.
+ * Returns the number of rows whose points changed.
+ */
+export async function refreshSeasonPredictionPoints(
+  admin: SupabaseClient,
+  year: number,
+  options: { outcome?: SeasonOutcome | null } = {}
+): Promise<number> {
+  const outcome =
+    options.outcome !== undefined ? options.outcome : await getStoredSeasonOutcome(year, admin)
+  if (!outcome) return 0
+
+  const changed = (await fetchSeasonPickRows(admin, year))
+    .map((row) => ({ row, points: scoreSeasonPrediction(row, outcome).total }))
+    .filter(({ row, points }) => row.points !== points)
+
+  let updatedCount = 0
+  for (let index = 0; index < changed.length; index += 10) {
+    const batch = changed.slice(index, index + 10)
+    const updates = await Promise.all(
+      batch.map(({ row, points }) => admin.from('season_predictions').update({ points }).eq('id', row.id))
+    )
+    updates.forEach(({ error: updateError }) => {
+      if (updateError) console.error('Error saving season prediction points:', updateError)
+      else updatedCount += 1
+    })
+  }
+  return updatedCount
+}
+
+/**
+ * Compute total points for users in a given season: their race predictions in
+ * that year plus their season prediction score (once the season has an outcome).
  */
 async function computeSeasonPointsForUsers(
   supabase: SupabaseClient,
@@ -73,20 +168,33 @@ async function computeSeasonPointsForUsers(
   const totals = Object.fromEntries(userIds.map((userId) => [userId, 0]))
   if (userIds.length === 0) return totals
 
-  const { data: rows, error } = await supabase
-    .from('predictions')
-    .select('user_id, points, meetings!inner(year)')
-    .in('user_id', userIds)
-    .eq('meetings.year', year)
-
-  if (error) {
+  let raceRows: { user_id: string; points?: number | null }[]
+  try {
+    raceRows = await fetchAllPages((from, to) =>
+      supabase
+        .from('predictions')
+        .select('user_id, points, meetings!inner(year)')
+        .in('user_id', userIds)
+        .eq('meetings.year', year)
+        .order('id')
+        .range(from, to)
+    )
+  } catch (error) {
     console.error('Error computing season points:', error)
     return totals
   }
 
-  for (const row of rows ?? []) {
-    const typedRow = row as { user_id: string; points?: number | null }
-    totals[typedRow.user_id] = (totals[typedRow.user_id] ?? 0) + (typedRow.points ?? 0)
+  for (const row of raceRows) {
+    totals[row.user_id] = (totals[row.user_id] ?? 0) + (row.points ?? 0)
+  }
+
+  try {
+    const seasonScores = await getSeasonPredictionScores(supabase, userIds, year)
+    seasonScores.forEach((points, userId) => {
+      totals[userId] = (totals[userId] ?? 0) + points
+    })
+  } catch (error) {
+    console.error('Error adding season prediction points:', error)
   }
 
   return totals

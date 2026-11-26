@@ -5,6 +5,11 @@ const faqs = [
       'Before a race starts, you submit your predicted top 10. After the race, you get 5 points for every driver in the exact correct position, 1 point if the driver still finished in the top 10 but in a different spot, and 0 points if the driver missed the top 10. A perfect prediction scores 50 points.',
   },
   {
+    question: 'How are season predictions scored?',
+    answer:
+      "After the final race, your season prediction is scored with timing data from OpenF1, worth up to 120 points. Drivers' and constructors' championship: 10 points for every pick in the exact position, 5 points if it finished in the top 3 but in another position. Fastest pit stop (the shortest stationary time of the season), most and fewest DNFs, and most and fewest overtakes: 10 points each. Safety cars: 10 points for the exact number, minus 1 point for every safety car you're off. Grands Prix and sprints both count; virtual safety cars don't, and positions lost in the pit lane don't count as overtakes. Most/fewest only counts drivers who started at least 75% of the races, and when drivers are tied, each of them counts as correct.",
+  },
+  {
     question: 'Do I need an account to join a pool?',
     answer:
       'Yes. You need an account to create pools, accept invitations, save predictions and appear on leaderboards.',

@@ -292,7 +292,8 @@ export default async function HomePage() {
 
           <section className="max-w-7xl mx-auto px-6 pt-8 pb-4 flex flex-col gap-6">
             {showSeasonPredictionsBlock && (
-              <SeasonPredictionsBlock show={true} />
+              // Same year isBeforeFirstRaceWeekendForPublic() checks: the upcoming season.
+              <SeasonPredictionsBlock show={true} seasonYear={new Date().getFullYear()} />
             )}
             <InstagramFollowBlock />
           </section>

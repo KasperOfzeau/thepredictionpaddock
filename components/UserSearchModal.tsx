@@ -54,13 +54,13 @@ export default function UserSearchModal({
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Invite users" size="md">
       {error && (
-        <div className="mb-4 rounded-2xl border border-f1-red/20 bg-f1-red/10 px-4 py-3 text-sm text-red-600">
+        <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
           {error}
         </div>
       )}
 
       {success && (
-        <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        <div className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
           {success}
         </div>
       )}
@@ -71,27 +71,27 @@ export default function UserSearchModal({
           placeholder="Search by username or name..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm text-gray-900 placeholder:text-gray-400 focus:border-f1-red focus:outline-none"
+          className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white placeholder:text-white/40 focus:border-f1-red focus:outline-none"
         />
       </div>
 
       <div className="max-h-96 overflow-y-auto">
         {searching && (
-          <p className="text-center text-gray-500 py-4">Searching...</p>
+          <p className="py-4 text-center text-sm text-white/55">Searching...</p>
         )}
 
         {!searching && hasSearchQuery && visibleResults.length === 0 && (
-          <p className="text-center text-gray-500 py-4">No users found</p>
+          <p className="py-4 text-center text-sm text-white/55">No users found</p>
         )}
 
         {visibleResults.map((user) => (
           <div
             key={user.id}
-            className="flex items-center justify-between rounded-2xl p-3 transition-colors hover:bg-gray-50"
+            className="flex items-center justify-between rounded-2xl p-3 transition-colors hover:bg-white/5"
           >
             <div>
-              <p className="font-medium text-gray-900">@{user.username ?? ''}</p>
-              <p className="text-sm text-gray-600">{user.full_name}</p>
+              <p className="font-medium text-white">@{user.username ?? ''}</p>
+              <p className="text-sm text-white/55">{user.full_name}</p>
             </div>
             <button
               type="button"

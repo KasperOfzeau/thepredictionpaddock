@@ -1,11 +1,12 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
 import type { PredictionWithMeta } from '@/lib/services/userPredictions'
 import type { SeasonPrediction } from '@/lib/types'
 import { getResultPageHref } from '@/lib/resultPage'
+import { scoreSeasonPrediction, type SeasonOutcome } from '@/lib/seasonScoring'
 
 const SeasonPredictionViewModal = dynamic(() => import('./SeasonPredictionViewModal'), {
   ssr: false,
@@ -15,6 +16,8 @@ interface UserPredictionsListProps {
   items: PredictionWithMeta[]
   seasonPrediction: SeasonPrediction | null
   seasonYear: number
+  /** End-of-season facts for `seasonYear`; null until the season has been scored. */
+  seasonOutcome?: SeasonOutcome | null
   /** When false, empty state says "They haven't made...". Default true (own profile). */
   isOwnProfile?: boolean
   sharerName?: string | null
@@ -26,11 +29,21 @@ export default function UserPredictionsList({
   items,
   seasonPrediction,
   seasonYear,
+  seasonOutcome = null,
   isOwnProfile = true,
   sharerName = null,
   theme = 'light',
 }: UserPredictionsListProps) {
   const [showSeasonModal, setShowSeasonModal] = useState(false)
+  // Computed from the picks rather than read from `season_predictions.points`,
+  // which users can write themselves.
+  const seasonPoints = useMemo(
+    () =>
+      seasonPrediction && seasonOutcome
+        ? scoreSeasonPrediction(seasonPrediction, seasonOutcome).total
+        : null,
+    [seasonPrediction, seasonOutcome]
+  )
 
   const hasSeason = seasonPrediction != null
   const hasRaces = items.length > 0
@@ -89,9 +102,9 @@ export default function UserPredictionsList({
                 <p className={metaClassName}>Season prediction</p>
               </div>
               <div className="shrink-0 flex items-center gap-2">
-                {seasonPrediction.points != null && (
+                {seasonPoints != null && (
                   <span className={pointsClassName}>
-                    {seasonPrediction.points} pts
+                    {seasonPoints} pts
                   </span>
                 )}
                 <svg className="h-4 w-4 text-f1-red" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
@@ -153,6 +166,8 @@ export default function UserPredictionsList({
           onClose={() => setShowSeasonModal(false)}
           seasonPrediction={seasonPrediction}
           seasonYear={seasonYear}
+          outcome={seasonOutcome}
+          ownerName={isOwnProfile ? null : sharerName}
         />
       )}
     </>

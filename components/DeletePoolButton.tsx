@@ -58,14 +58,14 @@ export default function DeletePoolButton({ poolId, poolName }: DeletePoolButtonP
             <button
               onClick={() => setShowConfirm(false)}
               disabled={loading}
-              className="flex-1 px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              className="flex-1 rounded-full border border-white/15 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-white/8 disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               onClick={handleDelete}
               disabled={loading}
-              className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-md font-medium disabled:opacity-50"
+              className="flex-1 rounded-full bg-f1-red px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-f1-red-hover disabled:opacity-50"
             >
               {loading ? 'Deleting...' : 'Delete pool'}
             </button>
@@ -73,16 +73,16 @@ export default function DeletePoolButton({ poolId, poolName }: DeletePoolButtonP
         }
       >
         {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded mb-4">
+          <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
             {error}
           </div>
         )}
 
-        <p className="text-gray-600">
-          Are you sure you want to delete &quot;<strong>{poolName}</strong>&quot;?
+        <p className="text-sm leading-6 text-white/70">
+          Are you sure you want to delete &quot;<strong className="text-white">{poolName}</strong>&quot;?
           This will remove all members, predictions, and data associated with this pool.
           <br /><br />
-          <strong className="text-red-600">This action cannot be undone.</strong>
+          <strong className="text-red-300">This action cannot be undone.</strong>
         </p>
       </Modal>
     </>

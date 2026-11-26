@@ -44,21 +44,21 @@ export default function TeamDropdown({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-4 py-2 border border-gray-300 rounded-md bg-white text-left focus:ring-2 focus:ring-f1-red focus:border-transparent flex items-center gap-2"
+        className="flex w-full items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-left text-white transition-colors hover:border-white/20 focus:border-f1-red focus:outline-none focus:ring-2 focus:ring-f1-red"
       >
         {selectedTeam ? (
           <>
             <div
-              className="w-3 h-3 rounded-full shrink-0 border border-gray-200"
+              className="h-3 w-3 shrink-0 rounded-full border border-white/20"
               style={{ backgroundColor: `#${selectedTeam.colour}` }}
             />
             <span className="flex-1 truncate">{selectedTeam.name}</span>
           </>
         ) : (
-          <span className="text-gray-500">Select team...</span>
+          <span className="flex-1 text-white/40">Select team...</span>
         )}
         <svg
-          className={`w-5 h-5 text-gray-400 transition-transform shrink-0 ${isOpen ? 'rotate-180' : ''}`}
+          className={`h-5 w-5 shrink-0 text-white/40 transition-transform ${isOpen ? 'rotate-180' : ''}`}
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -68,14 +68,14 @@ export default function TeamDropdown({
       </button>
 
       {isOpen && (
-        <div className="absolute z-10 mt-1 w-full bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-auto">
+        <div className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-white/10 bg-[#15151a] shadow-2xl shadow-black/40">
           <button
             type="button"
             onClick={() => {
               onSelect(null)
               setIsOpen(false)
             }}
-            className="w-full px-4 py-2 text-left hover:bg-gray-100 text-gray-500 text-sm"
+            className="w-full px-4 py-2 text-left text-sm text-white/50 transition-colors hover:bg-white/5 hover:text-white"
           >
             Clear selection
           </button>
@@ -88,12 +88,12 @@ export default function TeamDropdown({
                 onSelect(team.name)
                 setIsOpen(false)
               }}
-              className={`w-full px-4 py-2 text-left flex items-center gap-2 transition-colors hover:bg-gray-100 cursor-pointer ${
-                selectedTeamName === team.name ? 'bg-red-50' : ''
+              className={`flex w-full cursor-pointer items-center gap-2 px-4 py-2 text-left text-white transition-colors hover:bg-white/5 ${
+                selectedTeamName === team.name ? 'bg-f1-red/15' : ''
               }`}
             >
               <div
-                className="w-3 h-3 rounded-full shrink-0 border border-gray-200"
+                className="h-3 w-3 shrink-0 rounded-full border border-white/20"
                 style={{ backgroundColor: `#${team.colour}` }}
               />
               <span className="flex-1 text-left font-medium">{team.name}</span>

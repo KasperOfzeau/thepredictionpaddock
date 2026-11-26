@@ -11,6 +11,8 @@ const F1_TOKEN_URL = 'https://api.openf1.org/token'
 const TOKEN_EXPIRY_MARGIN_MS = 60_000
 
 let cachedToken: { accessToken: string; expiresAt: number } | null = null
+// Shared in-flight login so a burst of parallel requests logs in once.
+let pendingLogin: Promise<{ accessToken: string; expiresAt: number }> | null = null
 
 async function login(): Promise<{ accessToken: string; expiresAt: number }> {
   const username = process.env.OPENF1_USERNAME
@@ -41,7 +43,12 @@ async function getOpenF1Token(forceRefresh = false): Promise<string> {
     return cachedToken.accessToken
   }
 
-  cachedToken = await login()
+  if (!pendingLogin) {
+    pendingLogin = login().finally(() => {
+      pendingLogin = null
+    })
+  }
+  cachedToken = await pendingLogin
   return cachedToken.accessToken
 }
 

@@ -77,12 +77,12 @@ export default function DriverDropdown({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-4 py-2 border border-gray-300 rounded-md bg-white text-left focus:ring-2 focus:ring-f1-red focus:border-transparent flex items-center gap-2"
+        className="flex w-full items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-left text-white transition-colors hover:border-white/20 focus:border-f1-red focus:outline-none focus:ring-2 focus:ring-f1-red"
       >
         {selectedDriver ? (
           <>
             {/* Selected Driver Avatar */}
-            <div className="w-8 h-8 relative rounded-full overflow-hidden border border-gray-200 shrink-0">
+            <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full border border-white/10 bg-white/10">
               {selectedDriver.headshot_url ? (
                 <Image
                   src={selectedDriver.headshot_url}
@@ -91,7 +91,7 @@ export default function DriverDropdown({
                   className="object-cover"
                 />
               ) : (
-                <div className="w-full h-full bg-gray-200 flex items-center justify-center text-xs font-bold text-gray-600">
+                <div className="flex h-full w-full items-center justify-center bg-white/10 text-xs font-bold text-white">
                   {selectedDriver.name_acronym}
                 </div>
               )}
@@ -107,11 +107,11 @@ export default function DriverDropdown({
             </span>
           </>
         ) : (
-          <span className="text-gray-500">Select driver...</span>
+          <span className="flex-1 text-white/40">Select driver...</span>
         )}
         {/* Dropdown Arrow */}
         <svg
-          className={`w-5 h-5 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+          className={`h-5 w-5 shrink-0 text-white/40 transition-transform ${isOpen ? 'rotate-180' : ''}`}
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -122,8 +122,8 @@ export default function DriverDropdown({
 
       {/* Dropdown Menu */}
       {isOpen && (
-        <div className="absolute z-10 mt-1 w-full bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-auto">
-          <div className="sticky top-0 z-10 bg-white border-b border-gray-200 p-2">
+        <div className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-white/10 bg-[#15151a] shadow-2xl shadow-black/40">
+          <div className="sticky top-0 z-10 border-b border-white/10 bg-[#15151a] p-2">
             <input
               ref={searchInputRef}
               type="text"
@@ -131,7 +131,7 @@ export default function DriverDropdown({
               onChange={(event) => setSearchQuery(event.target.value)}
               placeholder="Search by name or number..."
               aria-label={`Search driver for position ${position + 1}`}
-              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-f1-red focus:border-transparent"
+              className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/40 focus:border-f1-red focus:outline-none focus:ring-2 focus:ring-f1-red"
             />
           </div>
 
@@ -142,7 +142,7 @@ export default function DriverDropdown({
               onSelect(null)
               setIsOpen(false)
             }}
-            className="w-full px-4 py-2 text-left hover:bg-gray-100 text-gray-500 text-sm"
+            className="w-full px-4 py-2 text-left text-sm text-white/50 transition-colors hover:bg-white/5 hover:text-white"
           >
             Clear selection
           </button>
@@ -161,14 +161,14 @@ export default function DriverDropdown({
                   }
                 }}
                 disabled={disabled}
-                className={`w-full px-4 py-2 text-left flex items-center gap-2 transition-colors ${
+                className={`flex w-full items-center gap-2 px-4 py-2 text-left text-white transition-colors ${
                   disabled
-                    ? 'opacity-50 cursor-not-allowed bg-gray-50'
-                    : 'hover:bg-gray-100 cursor-pointer'
-                } ${selectedDriverId === driver.driver_number ? 'bg-red-50' : ''}`}
+                    ? 'cursor-not-allowed opacity-40'
+                    : 'cursor-pointer hover:bg-white/5'
+                } ${selectedDriverId === driver.driver_number ? 'bg-f1-red/15' : ''}`}
               >
                 {/* Driver Avatar */}
-                <div className="w-8 h-8 relative rounded-full overflow-hidden border border-gray-200 shrink-0">
+                <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full border border-white/10 bg-white/10">
                   {driver.headshot_url ? (
                     <Image
                       src={driver.headshot_url}
@@ -177,7 +177,7 @@ export default function DriverDropdown({
                       className="object-cover"
                     />
                   ) : (
-                    <div className="w-full h-full bg-gray-200 flex items-center justify-center text-xs font-bold text-gray-600">
+                    <div className="flex h-full w-full items-center justify-center bg-white/10 text-xs font-bold text-white">
                       {driver.name_acronym}
                     </div>
                   )}
@@ -194,7 +194,7 @@ export default function DriverDropdown({
                   <div className="font-medium">
                     #{driver.driver_number} {driver.full_name}
                   </div>
-                  <div className="text-xs text-gray-500">{driver.team_name}</div>
+                  <div className="text-xs text-white/50">{driver.team_name}</div>
                 </div>
 
                 {/* Selected Checkmark */}
@@ -212,7 +212,7 @@ export default function DriverDropdown({
           })}
 
           {filteredDrivers.length === 0 && (
-            <div className="px-4 py-3 text-sm text-gray-500">
+            <div className="px-4 py-3 text-sm text-white/50">
               No drivers found for "{searchQuery}".
             </div>
           )}

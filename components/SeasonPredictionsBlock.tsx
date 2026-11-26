@@ -4,19 +4,27 @@ import { useState, useEffect } from 'react'
 import Modal from './Modal'
 import type { Driver } from '@/lib/types'
 import { getDriversForMeeting, getTeamsFromDrivers, type TeamFromDrivers } from '@/lib/services/predictions'
-import {
-  getCurrentSeasonYear,
-  getSeasonPrediction,
-  saveSeasonPrediction,
-} from '@/lib/services/seasonPredictions'
+import { getSeasonPrediction, saveSeasonPrediction } from '@/lib/services/seasonPredictions'
 import DriverDropdown from './DriverDropdown'
 import TeamDropdown from './TeamDropdown'
 
 interface SeasonPredictionsBlockProps {
   show: boolean
+  /**
+   * The upcoming season this form saves to. Must match the season whose first
+   * race weekend decides whether the block is shown, so a January visit can't
+   * overwrite the season that just ended (and has been scored).
+   */
+  seasonYear: number
 }
 
-export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockProps) {
+const secondaryButtonClassName =
+  'rounded-full border border-white/15 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-50'
+const primaryButtonClassName =
+  'rounded-full bg-f1-red px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-f1-red-hover disabled:cursor-not-allowed disabled:opacity-50'
+const errorAlertClassName = 'mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300'
+
+export default function SeasonPredictionsBlock({ show, seasonYear }: SeasonPredictionsBlockProps) {
   const [popupOpen, setPopupOpen] = useState(false)
   const [drivers, setDrivers] = useState<Driver[]>([])
   const [teams, setTeams] = useState<TeamFromDrivers[]>([])
@@ -50,11 +58,11 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
   useEffect(() => {
     if (!show) return
     let cancelled = false
-    getSeasonPrediction(getCurrentSeasonYear()).then((existing) => {
+    getSeasonPrediction(seasonYear).then((existing) => {
       if (!cancelled) setHasExistingPrediction(!!existing)
     })
     return () => { cancelled = true }
-  }, [show])
+  }, [show, seasonYear])
 
   useEffect(() => {
     if (!popupOpen) return
@@ -63,7 +71,6 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
     setSaveError(null)
     setSaveSuccess(false)
     setLoading(true)
-    const seasonYear = getCurrentSeasonYear()
     Promise.all([getDriversForMeeting('latest'), getSeasonPrediction(seasonYear)])
       .then(([driversData, existing]) => {
         if (cancelled) return
@@ -94,14 +101,14 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
         if (!cancelled) setLoading(false)
       })
     return () => { cancelled = true }
-  }, [popupOpen])
+  }, [popupOpen, seasonYear])
 
   if (!show) return null
 
   return (
     <>
       <div className="bg-white/5 rounded-xl border border-white/10 p-6">
-        <h3 className="text-2xl font-semibold text-white mb-2">Season prediction ({getCurrentSeasonYear()})</h3>
+        <h3 className="text-2xl font-semibold text-white mb-2">Season prediction ({seasonYear})</h3>
         <p className="text-white/70 text-sm mb-4">
           Make your prediction for the season before the first race weekend starts.
         </p>
@@ -118,7 +125,7 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
         isOpen={popupOpen}
         onClose={() => setPopupOpen(false)}
         title="Season predictions"
-        description={`Season ${getCurrentSeasonYear()} — all fields are optional.`}
+        description={`Season ${seasonYear} — all fields are optional.`}
         size="lg"
         className="max-h-[90vh]"
         footer={
@@ -130,7 +137,7 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
                   setPopupOpen(false)
                   setSaveSuccess(false)
                 }}
-                className="px-4 py-2 bg-f1-red hover:bg-f1-red-hover text-white rounded-md font-medium transition-colors"
+                className={primaryButtonClassName}
               >
                 Close
               </button>
@@ -141,7 +148,7 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
               type="button"
               onClick={() => setPopupOpen(false)}
               disabled={saving}
-              className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+              className={secondaryButtonClassName}
             >
               Cancel
             </button>
@@ -151,7 +158,6 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
               onClick={async () => {
                 setSaveError(null)
                 setSaving(true)
-                const seasonYear = getCurrentSeasonYear()
                 const result = await saveSeasonPrediction(seasonYear, {
                   constructorsFirst,
                   constructorsSecond,
@@ -180,7 +186,7 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
                   setSaveError(result.error ?? 'Failed to save')
                 }
               }}
-              className="px-4 py-2 bg-f1-red hover:bg-f1-red-hover text-white rounded-md font-medium disabled:opacity-50 transition-colors"
+              className={primaryButtonClassName}
             >
               {saving ? 'Saving...' : 'Save predictions'}
             </button>
@@ -190,9 +196,9 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
       >
         {saveSuccess ? (
           <div className="py-6 px-2 text-center">
-            <div className="bg-green-50 border border-green-200 text-green-800 px-6 py-5 rounded-lg inline-block text-left max-w-md">
-              <p className="font-medium">Your season predictions have been saved!.</p>
-              <p className="mt-2 text-sm text-green-700">
+            <div className="inline-block max-w-md rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-6 py-5 text-left">
+              <p className="font-medium text-emerald-300">Your season predictions have been saved!</p>
+              <p className="mt-2 text-sm text-white/70">
                 At the end of the season you can view the results and see how many points you scored.
                 You can edit your predictions until the season starts.
               </p>
@@ -201,12 +207,12 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
         ) : (
           <>
         {loadError && (
-          <div className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
+          <div className={errorAlertClassName}>
             {loadError}
           </div>
         )}
         {saveError && (
-          <div className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
+          <div className={errorAlertClassName}>
             {saveError}
           </div>
         )}
@@ -221,12 +227,12 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
         <div className="space-y-6">
           {/* Constructors' championship */}
           <section>
-            <h4 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-3 border-b border-gray-200 pb-1">
+            <h4 className="mb-3 border-b border-white/10 pb-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-white/45">
               Constructors&apos; championship
             </h4>
             <div className="space-y-3">
               <div className="w-full">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="mb-1.5 block text-sm font-medium text-white/70">
                   Which team wins the constructors&apos; championship?
                 </label>
                 <TeamDropdown
@@ -236,7 +242,7 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
                 />
               </div>
               <div className="w-full">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="mb-1.5 block text-sm font-medium text-white/70">
                   Which team finishes second in the constructors&apos; championship?
                 </label>
                 <TeamDropdown
@@ -246,7 +252,7 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
                 />
               </div>
               <div className="w-full">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="mb-1.5 block text-sm font-medium text-white/70">
                   Which team finishes third in the constructors&apos; championship?
                 </label>
                 <TeamDropdown
@@ -260,12 +266,12 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
 
           {/* Drivers' championship */}
           <section>
-            <h4 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-3 border-b border-gray-200 pb-1">
+            <h4 className="mb-3 border-b border-white/10 pb-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-white/45">
               Drivers&apos; championship
             </h4>
             <div className="space-y-3">
               <div className="w-full">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="mb-1.5 block text-sm font-medium text-white/70">
                   Which driver wins the drivers&apos; championship?
                 </label>
                 <DriverDropdown
@@ -277,7 +283,7 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
                 />
               </div>
               <div className="w-full">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="mb-1.5 block text-sm font-medium text-white/70">
                   Which driver finishes second in the drivers&apos; championship?
                 </label>
                 <DriverDropdown
@@ -289,7 +295,7 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
                 />
               </div>
               <div className="w-full">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="mb-1.5 block text-sm font-medium text-white/70">
                   Which driver finishes third in the drivers&apos; championship?
                 </label>
                 <DriverDropdown
@@ -305,11 +311,11 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
 
             {/* Fastest pit stop */}
             <section>
-            <h4 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-3 border-b border-gray-200 pb-1">
+            <h4 className="mb-3 border-b border-white/10 pb-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-white/45">
               Pit stops
             </h4>
             <div className="w-full">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="mb-1.5 block text-sm font-medium text-white/70">
                 Which team has the fastest pit stop of the season?
               </label>
               <TeamDropdown
@@ -322,12 +328,12 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
 
           {/* DNFs */}
           <section>
-            <h4 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-3 border-b border-gray-200 pb-1">
+            <h4 className="mb-3 border-b border-white/10 pb-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-white/45">
               DNFs (Did not finish)
             </h4>
             <div className="space-y-3">
               <div className="w-full">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="mb-1.5 block text-sm font-medium text-white/70">
                   Which driver has the most DNFs this season?
                 </label>
                 <DriverDropdown
@@ -339,7 +345,7 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
                 />
               </div>
               <div className="w-full">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="mb-1.5 block text-sm font-medium text-white/70">
                   Which driver has the fewest DNFs?
                 </label>
                 <DriverDropdown
@@ -355,11 +361,11 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
 
           {/* Safety cars */}
           <section>
-            <h4 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-3 border-b border-gray-200 pb-1">
+            <h4 className="mb-3 border-b border-white/10 pb-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-white/45">
               Safety cars
             </h4>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="mb-1.5 block text-sm font-medium text-white/70">
                 How many safety cars will be deployed this season?
               </label>
               <input
@@ -369,19 +375,19 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
                 value={safetyCarCount}
                 onChange={(e) => setSafetyCarCount(e.target.value)}
                 placeholder="e.g. 25"
-                className="w-full px-3 py-2 border border-gray-300 rounded-md bg-white text-gray-900 focus:ring-2 focus:ring-f1-red focus:border-transparent"
+                className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-white placeholder:text-white/40 focus:border-f1-red focus:outline-none focus:ring-2 focus:ring-f1-red"
               />
             </div>
           </section>
 
           {/* Overtakes */}
           <section>
-            <h4 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-3 border-b border-gray-200 pb-1">
+            <h4 className="mb-3 border-b border-white/10 pb-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-white/45">
               Overtakes
             </h4>
             <div className="space-y-3">
               <div className="w-full">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="mb-1.5 block text-sm font-medium text-white/70">
                   Who makes the most overtakes?
                 </label>
                 <DriverDropdown
@@ -393,7 +399,7 @@ export default function SeasonPredictionsBlock({ show }: SeasonPredictionsBlockP
                 />
               </div>
               <div className="w-full">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="mb-1.5 block text-sm font-medium text-white/70">
                   Who makes the fewest overtakes?
                 </label>
                 <DriverDropdown

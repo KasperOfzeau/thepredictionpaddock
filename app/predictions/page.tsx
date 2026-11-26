@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 import UserPredictionsList from '@/components/UserPredictionsList'
 import { getRecentPredictionsForUser } from '@/lib/services/userPredictions'
 import { getNextEvent } from '@/lib/services/meetings'
+import { getStoredSeasonOutcome } from '@/lib/services/seasonResults'
 
 export const metadata: Metadata = {
   title: 'Predictions | The Prediction Paddock',
@@ -27,7 +28,7 @@ export default async function PredictionsPage() {
     ? new Date().getFullYear() - 1
     : new Date().getFullYear()
 
-  const [nextEvent, { data: profile }, allPredictions, { data: seasonPrediction }] = await Promise.all([
+  const [nextEvent, { data: profile }, allPredictions, { data: seasonPrediction }, seasonOutcome] = await Promise.all([
     getNextEvent(),
     supabase
       .from('profiles')
@@ -41,6 +42,7 @@ export default async function PredictionsPage() {
       .eq('user_id', user.id)
       .eq('season_year', currentSeasonYear)
       .maybeSingle(),
+    getStoredSeasonOutcome(currentSeasonYear, supabase),
   ])
 
   let hasUpcomingRacePrediction = false
@@ -94,6 +96,7 @@ export default async function PredictionsPage() {
               items={allPredictions}
               seasonPrediction={seasonPrediction ?? null}
               seasonYear={currentSeasonYear}
+              seasonOutcome={seasonOutcome}
               isOwnProfile={true}
               sharerName={profile?.username ?? null}
               sharerAvatarUrl={profile?.avatar_url ?? null}

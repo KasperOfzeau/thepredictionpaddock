@@ -41,6 +41,30 @@
   /* Override any Tailwind/default --background */
   --background: #15151E;
   --foreground: #f4f4f5;
+
+  /* Modal enter animations (used as motion-safe:animate-modal-in / animate-modal-fade) */
+  --animate-modal-in: modal-in 180ms ease-out;
+  --animate-modal-fade: modal-fade 180ms ease-out;
+
+  @keyframes modal-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes modal-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
 }
 
 body {

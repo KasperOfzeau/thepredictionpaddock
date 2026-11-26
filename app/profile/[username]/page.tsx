@@ -11,6 +11,7 @@ import { getGlobalLeaderboardRankForUser } from '@/lib/services/leaderboard'
 import { getGarageForUser } from '@/lib/services/garage'
 import { getProfileByUsername } from '@/lib/services/profiles'
 import { getAchievementProgressMapForUser } from '@/lib/services/achievements'
+import { getStoredSeasonOutcome } from '@/lib/services/seasonResults'
 import { getAchievement, MAX_SHOWCASED_ACHIEVEMENTS, type Achievement } from '@/lib/achievements/catalog'
 import type { UserAchievementProgress } from '@/lib/types'
 import UserPredictionsList from '@/components/UserPredictionsList'
@@ -87,7 +88,7 @@ export default async function ProfileByUsernamePage({ params }: PageProps) {
   const clientForSeason = adminOptional ?? supabase
   const adminClient: SupabaseClient = adminOptional ?? supabase
 
-  const [recentPredictions, seasonRes, rankInfo, predictionCountRes, maxPointsRes, garage, achievementProgress] = await Promise.all([
+  const [recentPredictions, seasonRes, rankInfo, predictionCountRes, maxPointsRes, garage, achievementProgress, seasonOutcome] = await Promise.all([
     getRecentPredictionsForUser(profile.id, 5, adminClient),
     clientForSeason
       .from('season_predictions')
@@ -104,6 +105,7 @@ export default async function ProfileByUsernamePage({ params }: PageProps) {
       .not('points', 'is', null),
     getGarageForUser(profile.id, currentSeasonYear, adminClient),
     getAchievementProgressMapForUser(adminClient, profile.id),
+    getStoredSeasonOutcome(currentSeasonYear, adminClient),
   ])
 
   // Only ever show ids that (a) the profile owner picked and (b) are
@@ -405,6 +407,7 @@ export default async function ProfileByUsernamePage({ params }: PageProps) {
             items={recentPredictions}
             seasonPrediction={seasonPrediction}
             seasonYear={currentSeasonYear}
+            seasonOutcome={seasonOutcome}
             isOwnProfile={isOwnProfile}
             sharerName={shareUsername}
             sharerAvatarUrl={profile.avatar_url}

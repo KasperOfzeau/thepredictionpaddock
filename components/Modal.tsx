@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'full'
@@ -48,6 +48,7 @@ export default function Modal({
   className = '',
 }: ModalProps) {
   const [mounted, setMounted] = useState(false)
+  const titleId = useId()
 
   useEffect(() => {
     setMounted(true)
@@ -73,11 +74,11 @@ export default function Modal({
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-labelledby={title ? 'modal-title' : undefined}
+      aria-labelledby={title ? titleId : undefined}
     >
       {/* Overlay */}
       <div
-        className="fixed inset-0 bg-black/50"
+        className="fixed inset-0 bg-black/60 backdrop-blur-sm motion-safe:animate-modal-fade"
         onClick={closeOnOverlayClick ? onClose : undefined}
         onKeyDown={closeOnOverlayClick ? (e) => e.key === 'Enter' && onClose() : undefined}
         aria-hidden
@@ -85,27 +86,27 @@ export default function Modal({
 
       {/* Content */}
       <div
-        className={`relative w-full max-h-[90vh] overflow-hidden rounded-xl bg-white shadow-xl flex flex-col text-gray-900 ${sizeClasses[size]} ${className}`}
+        className={`relative flex w-full max-h-[90vh] flex-col overflow-hidden rounded-2xl border border-white/10 bg-carbon-black text-white shadow-2xl shadow-black/50 motion-safe:animate-modal-in ${sizeClasses[size]} ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header (only when title or close button) */}
         {(title ?? description ?? showCloseButton) && (
-          <div className="flex items-start justify-between gap-4 border-b border-gray-200 px-4 py-3 shrink-0">
+          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-white/10 px-5 py-4">
             <div className="min-w-0">
               {title != null && (
-                <h2 id="modal-title" className="text-lg font-bold text-gray-900">
+                <h2 id={titleId} className="text-lg font-semibold text-white">
                   {title}
                 </h2>
               )}
               {description != null && (
-                <p className="text-sm text-gray-600 mt-0.5">{description}</p>
+                <p className="mt-0.5 text-sm text-white/55">{description}</p>
               )}
             </div>
             {showCloseButton && (
               <button
                 type="button"
                 onClick={onClose}
-                className="shrink-0 rounded-md p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-700 transition-colors"
+                className="shrink-0 rounded-md p-1.5 text-white/60 transition-colors hover:bg-white/10 hover:text-white"
                 aria-label="Close"
               >
                 <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -117,11 +118,11 @@ export default function Modal({
         )}
 
         {/* Body */}
-        <div className="overflow-y-auto flex-1 px-4 py-4">{children}</div>
+        <div className="flex-1 overflow-y-auto px-5 py-5">{children}</div>
 
         {/* Footer (optional) */}
         {footer != null && (
-          <div className="border-t border-gray-200 px-4 py-3 flex items-center justify-end gap-3 shrink-0 bg-gray-50/80">
+          <div className="flex shrink-0 items-center justify-end gap-3 border-t border-white/10 px-5 py-4">
             {footer}
           </div>
         )}
