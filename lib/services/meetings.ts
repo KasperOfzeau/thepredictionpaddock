@@ -523,9 +523,16 @@ async function canMakePredictionImpl(
   }
 
   const drivers = await getDriverRosterForUpcomingMeeting(meetingKey, session.year)
-  return drivers.length > 0
-    ? { canPredict: true }
-    : { canPredict: false, reason: 'Driver data not available yet' }
+  if (drivers.length > 0) return { canPredict: true }
+
+  // Testing is over by March, so from then on a missing roster is an OpenF1 problem.
+  const isPreSeason = now.getTime() < Date.UTC(session.year, 2, 1)
+  return {
+    canPredict: false,
+    reason: isPreSeason
+      ? `${session.year} predictions open during pre-season testing`
+      : 'Predictions are temporarily unavailable',
+  }
 }
 
 // -----------------------------------------------------------------------------

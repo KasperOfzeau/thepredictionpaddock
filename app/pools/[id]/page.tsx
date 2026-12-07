@@ -6,7 +6,23 @@ import InviteUserButton from '@/components/InviteUserButton'
 import PoolMembersList from '@/components/PoolMembersList'
 import DeletePoolButton from '@/components/DeletePoolButton'
 import Nav from '@/components/Nav'
-import { getGlobalSeasonPointsByUser } from '@/lib/services/leaderboard'
+import YearFilter from '@/components/YearFilter'
+import {
+  getGlobalSeasonPointsByUser,
+  getLeaderboardSeasons,
+  selectLeaderboardSeason,
+  type LeaderboardSeason,
+} from '@/lib/services/leaderboard'
+
+interface PageProps {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ year?: string | string[] }>
+}
+
+/** Same rule as the Pool Leader achievement: in the pool before the season's last race. */
+function wasMemberInSeason(member: { joined_at: string }, season: LeaderboardSeason): boolean {
+  return season.finalRaceStart !== null && Date.parse(member.joined_at) <= Date.parse(season.finalRaceStart)
+}
 
 const getPoolById = cache(async (id: string) => {
   const supabase = await createClient()
@@ -18,7 +34,7 @@ const getPoolById = cache(async (id: string) => {
   return pool
 })
 
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+export async function generateMetadata({ params }: Pick<PageProps, 'params'>): Promise<Metadata> {
   const { id } = await params
   const pool = await getPoolById(id)
 
@@ -27,8 +43,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   }
 }
 
-export default async function PoolDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
+export default async function PoolDetailPage({ params, searchParams }: PageProps) {
+  const [{ id }, { year: requestedYear }] = await Promise.all([params, searchParams])
   const supabase = await createClient()
   const [{ data: { user }, error: userError }, pool] = await Promise.all([
     supabase.auth.getUser(),
@@ -77,13 +93,24 @@ export default async function PoolDetailPage({ params }: { params: Promise<{ id:
   const currentMember = members?.find(m => m.user_id === user.id)
   const isAdmin = currentMember?.role === 'admin'
 
+  // Past seasons only show up when the pool already had members back then.
+  const allSeasons = await getLeaderboardSeasons()
+  const seasons = allSeasons.filter(
+    (season, index) => index === 0 || members.some((member) => wasMemberInSeason(member, season))
+  )
+  const season = selectLeaderboardSeason(seasons, requestedYear)
+  const isCurrentSeason = season === seasons[0]
+  const seasonMembers = isCurrentSeason
+    ? members
+    : members.filter((member) => wasMemberInSeason(member, season))
+
   // Same cached source as the global leaderboard, so pool and leaderboard scores always match.
-  const globalPointsByUser = members.length > 0 ? await getGlobalSeasonPointsByUser() : {}
+  const globalPointsByUser = members.length > 0 ? await getGlobalSeasonPointsByUser(season.year) : {}
   const seasonPointsByUser = Object.fromEntries(
-    members.map((m) => [m.user_id, globalPointsByUser[m.user_id] ?? 0])
+    seasonMembers.map((m) => [m.user_id, globalPointsByUser[m.user_id] ?? 0])
   )
 
-  const membersSortedByScore = [...members].sort((a, b) => {
+  const membersSortedByScore = [...seasonMembers].sort((a, b) => {
     const ptsA = seasonPointsByUser[a.user_id] ?? 0
     const ptsB = seasonPointsByUser[b.user_id] ?? 0
     return ptsB - ptsA
@@ -141,9 +168,15 @@ export default async function PoolDetailPage({ params }: { params: Promise<{ id:
                 <h2 className="mt-2 text-2xl font-semibold text-white">Members</h2>
               </div>
             </div>
+            <YearFilter
+              label="Filter standings by season"
+              years={seasons.map(({ year }) => year)}
+              selectedYear={season.year}
+              basePath={`/pools/${pool.id}`}
+            />
             <PoolMembersList
               members={membersSortedByScore}
-              isAdmin={isAdmin}
+              isAdmin={isAdmin && isCurrentSeason}
               poolId={pool.id}
               currentUserId={user.id}
               seasonPointsByUser={seasonPointsByUser}

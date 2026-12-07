@@ -1,6 +1,7 @@
 import { unstable_cache } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getOrComputeSeasonPointsForUsers } from '@/lib/services/seasonScores'
+import { fetchAllPages } from '@/lib/supabase/fetchAllPages'
+import { computeSeasonPointsForUsers, getOrComputeSeasonPointsForUsers } from '@/lib/services/seasonScores'
 
 export interface LeaderboardEntry {
   user_id: string
@@ -21,7 +22,81 @@ export interface PaginatedLeaderboardResult {
   hasNextPage: boolean
 }
 
-const CURRENT_YEAR = new Date().getFullYear()
+export interface LeaderboardSeason {
+  year: number
+  /** Start of the season's last race, or null when it has no race stored. */
+  finalRaceStart: string | null
+}
+
+async function fetchLeaderboardSeasons(): Promise<LeaderboardSeason[]> {
+  const supabase = createAdminClient()
+  const now = Date.now()
+  const sessions = await fetchAllPages<{ year: number; session_name: string; date_start: string }>((from, to) =>
+    supabase
+      .from('sessions')
+      .select('year, session_name, date_start')
+      .in('session_name', ['Race', 'Sprint'])
+      .order('session_key')
+      .range(from, to)
+  )
+
+  const startedYears = sessions
+    .filter((session) => Date.parse(session.date_start) <= now)
+    .map((session) => session.year)
+  const years = [...new Set(startedYears)].sort((a, b) => b - a)
+
+  // The current season always counts; older ones only when someone predicted.
+  const hasStandings = await Promise.all(
+    years.map(async (year, index) => {
+      if (index === 0) return true
+      const { data, error } = await supabase
+        .from('predictions')
+        .select('id, meetings!inner(year)')
+        .eq('meetings.year', year)
+        .limit(1)
+      if (error) throw new Error(error.message)
+      return data.length > 0
+    })
+  )
+
+  return years
+    .filter((_, index) => hasStandings[index])
+    .map((year) => ({
+      year,
+      finalRaceStart: sessions
+        .filter((session) => session.year === year && session.session_name === 'Race')
+        .map((session) => session.date_start)
+        .sort((a, b) => Date.parse(a) - Date.parse(b))
+        .at(-1) ?? null,
+    }))
+}
+
+const getCachedLeaderboardSeasons = unstable_cache(fetchLeaderboardSeasons, ['leaderboard-seasons'], {
+  revalidate: 60,
+})
+
+/**
+ * Seasons with standings, newest first. The first one is the current season: a
+ * new year only takes over once its first race or sprint has started, so the
+ * final standings stay up all winter.
+ */
+export async function getLeaderboardSeasons(): Promise<LeaderboardSeason[]> {
+  try {
+    const seasons = await getCachedLeaderboardSeasons()
+    if (seasons.length > 0) return seasons
+  } catch (error) {
+    console.error('Error fetching leaderboard seasons:', error)
+  }
+  return [{ year: new Date().getFullYear(), finalRaceStart: null }]
+}
+
+/** The season matching a `?year=` value; the current one when it's missing or unknown. */
+export function selectLeaderboardSeason(
+  seasons: LeaderboardSeason[],
+  requestedYear: string | string[] | undefined
+): LeaderboardSeason {
+  return seasons.find((season) => String(season.year) === requestedYear) ?? seasons[0]
+}
 
 function normalizePositiveInteger(value: number, fallback: number) {
   if (!Number.isFinite(value) || value < 1) return fallback
@@ -29,7 +104,10 @@ function normalizePositiveInteger(value: number, fallback: number) {
   return Math.floor(value)
 }
 
-async function getRankedLeaderboardEntries(): Promise<Omit<LeaderboardEntry, 'rank'>[]> {
+async function getRankedLeaderboardEntries(
+  year: number,
+  isCurrentSeason: boolean
+): Promise<Omit<LeaderboardEntry, 'rank'>[]> {
   const supabase = createAdminClient()
 
   const { data: profiles, error } = await supabase
@@ -43,15 +121,20 @@ async function getRankedLeaderboardEntries(): Promise<Omit<LeaderboardEntry, 'ra
   }
 
   const userIds = profiles.map((profile) => profile.id)
-  const seasonPointsByUser = await getOrComputeSeasonPointsForUsers(userIds, CURRENT_YEAR)
+  // Past seasons are done: only read their points, don't refresh them from OpenF1.
+  const seasonPointsByUser = isCurrentSeason
+    ? await getOrComputeSeasonPointsForUsers(userIds, year)
+    : await computeSeasonPointsForUsers(createAdminClient(), userIds, year)
 
-  const withPoints = profiles.map((profile) => ({
+  const allEntries = profiles.map((profile) => ({
     user_id: profile.id,
     username: profile.username || 'Unknown',
     avatar_url: profile.avatar_url,
     avatar_decoration_id: profile.avatar_decoration_id ?? null,
     total_points: seasonPointsByUser[profile.id] ?? 0,
   }))
+  // Players who signed up later don't belong in an old ranking.
+  const withPoints = isCurrentSeason ? allEntries : allEntries.filter((entry) => entry.total_points > 0)
 
   withPoints.sort((a, b) => {
     if (b.total_points !== a.total_points) {
@@ -76,18 +159,25 @@ async function getRankedLeaderboardEntries(): Promise<Omit<LeaderboardEntry, 'ra
  */
 const getCachedRankedLeaderboardEntries = unstable_cache(
   getRankedLeaderboardEntries,
-  ['ranked-leaderboard-entries', String(CURRENT_YEAR)],
+  ['ranked-leaderboard-entries'],
   { revalidate: 60, tags: ['global-leaderboard'] }
 )
 
+/** Ranking for `year`, or for the current season when omitted. */
+async function getRankedEntriesForSeason(year?: number) {
+  const [{ year: currentYear }] = await getLeaderboardSeasons()
+  const seasonYear = year ?? currentYear
+  return getCachedRankedLeaderboardEntries(seasonYear, seasonYear === currentYear)
+}
+
 /**
- * Global rank and season points for a single user (current year leaderboard ordering).
+ * Global rank and season points for a single user (current season leaderboard ordering).
  * Returns null if the user has no username on their profile (excluded from ranking).
  */
 export async function getGlobalLeaderboardRankForUser(
   userId: string
 ): Promise<{ rank: number; total_points: number } | null> {
-  const rankedEntries = await getCachedRankedLeaderboardEntries()
+  const rankedEntries = await getRankedEntriesForSeason()
   const idx = rankedEntries.findIndex((e) => e.user_id === userId)
   if (idx === -1) return null
   return { rank: idx + 1, total_points: rankedEntries[idx].total_points }
@@ -98,13 +188,13 @@ export async function getGlobalLeaderboardRankForUser(
  * leaderboard. Use this anywhere scores are shown next to the leaderboard
  * (e.g. pool standings) so both views always show identical numbers.
  */
-export async function getGlobalSeasonPointsByUser(): Promise<Record<string, number>> {
-  const rankedEntries = await getCachedRankedLeaderboardEntries()
+export async function getGlobalSeasonPointsByUser(year?: number): Promise<Record<string, number>> {
+  const rankedEntries = await getRankedEntriesForSeason(year)
   return Object.fromEntries(rankedEntries.map((entry) => [entry.user_id, entry.total_points]))
 }
 
 /**
- * Get global leaderboard - top players by season score (current year).
+ * Get global leaderboard - top players by season score (current season).
  * Uses admin client so the leaderboard can be shown on the public home page (no RLS block).
  * @param limit - Number of top players to return (default 5)
  */
@@ -243,13 +333,16 @@ export async function getPredictionResultsForSession(
 export async function getPaginatedGlobalLeaderboard({
   page = 1,
   pageSize = 25,
+  year,
 }: {
   page?: number
   pageSize?: number
+  /** Defaults to the current season. */
+  year?: number
 } = {}): Promise<PaginatedLeaderboardResult> {
   const normalizedPageSize = normalizePositiveInteger(pageSize, 25)
   const normalizedRequestedPage = normalizePositiveInteger(page, 1)
-  const rankedEntries = await getCachedRankedLeaderboardEntries()
+  const rankedEntries = await getRankedEntriesForSeason(year)
   const totalEntries = rankedEntries.length
   const totalPages = Math.max(1, Math.ceil(totalEntries / normalizedPageSize))
   const currentPage = Math.min(normalizedRequestedPage, totalPages)

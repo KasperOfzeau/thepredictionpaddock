@@ -10,7 +10,7 @@ import TeamDropdown from './TeamDropdown'
 
 interface SeasonPredictionsBlockProps {
   show: boolean
-  /** False until there is driver data for `seasonYear`; the button is disabled until then. */
+  /** False until there is driver data for `seasonYear`; there is no button until then. */
   isOpen: boolean
   /**
    * The upcoming season this form saves to. Must match the season whose first
@@ -111,23 +111,20 @@ export default function SeasonPredictionsBlock({ show, isOpen, seasonYear }: Sea
     <>
       <div className="bg-white/5 rounded-xl border border-white/10 p-6">
         <h3 className="text-2xl font-semibold text-white mb-2">Season prediction ({seasonYear})</h3>
-        <p className="text-white/70 text-sm mb-4">
-          Make your prediction for the season before the first race weekend starts.
+        <p className="text-white/70 text-sm">
+          {isOpen
+            ? 'Make your prediction for the season before the first race weekend starts.'
+            : 'Who takes the title this year? Season predictions open during pre-season testing.'}
         </p>
-        <button
-          type="button"
-          onClick={() => setPopupOpen(true)}
-          disabled={!isOpen}
-          className={`border-2 px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-            isOpen
-              ? 'border-f1-red text-white hover:bg-f1-red/20'
-              : 'border-white/30 text-white/60 cursor-not-allowed opacity-70'
-          }`}
-        >
-          {!isOpen
-            ? 'Driver data not available yet'
-            : hasExistingPrediction ? 'Edit season prediction' : 'Make season predictions'}
-        </button>
+        {isOpen && (
+          <button
+            type="button"
+            onClick={() => setPopupOpen(true)}
+            className="mt-4 border-2 border-f1-red px-4 py-2 rounded-full text-sm font-medium text-white transition-colors hover:bg-f1-red/20"
+          >
+            {hasExistingPrediction ? 'Edit season prediction' : 'Make season predictions'}
+          </button>
+        )}
       </div>
 
       <Modal

@@ -27,7 +27,7 @@ interface PoolMembersListProps {
   isAdmin: boolean
   poolId: string
   currentUserId?: string
-  /** Season points per user_id (current year). When provided, the points column is shown. */
+  /** Points per user_id for the selected season. When provided, the points column is shown. */
   seasonPointsByUser?: Record<string, number>
 }
 

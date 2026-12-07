@@ -2,12 +2,17 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import Nav from '@/components/Nav'
 import GlobalLeaderboard from '@/components/GlobalLeaderboard'
-import { getPaginatedGlobalLeaderboard } from '@/lib/services/leaderboard'
+import YearFilter from '@/components/YearFilter'
+import {
+  getLeaderboardSeasons,
+  getPaginatedGlobalLeaderboard,
+  selectLeaderboardSeason,
+} from '@/lib/services/leaderboard'
 
 const PAGE_SIZE = 25
 
 interface PageProps {
-  searchParams: Promise<{ page?: string }>
+  searchParams: Promise<{ page?: string; year?: string | string[] }>
 }
 
 export const metadata: Metadata = {
@@ -25,16 +30,21 @@ function parsePageParam(pageParam?: string) {
   return Math.floor(page)
 }
 
-function getLeaderboardPageHref(page: number) {
-  return page <= 1 ? '/leaderboard' : `/leaderboard?page=${page}`
+function getLeaderboardPageHref(year: number, page: number) {
+  return page <= 1 ? `/leaderboard?year=${year}` : `/leaderboard?year=${year}&page=${page}`
 }
 
 export default async function LeaderboardPage({ searchParams }: PageProps) {
-  const { page: pageParam } = await searchParams
+  const [{ page: pageParam, year: requestedYear }, seasons] = await Promise.all([
+    searchParams,
+    getLeaderboardSeasons(),
+  ])
+  const { year } = selectLeaderboardSeason(seasons, requestedYear)
   const requestedPage = parsePageParam(pageParam)
   const leaderboard = await getPaginatedGlobalLeaderboard({
     page: requestedPage,
     pageSize: PAGE_SIZE,
+    year,
   })
   const hasMultiplePages = leaderboard.totalPages > 1
   const startRank = leaderboard.totalEntries === 0 ? 0 : (leaderboard.page - 1) * leaderboard.pageSize + 1
@@ -51,7 +61,7 @@ export default async function LeaderboardPage({ searchParams }: PageProps) {
           <div>
             <h1 className="text-3xl font-bold text-white sm:text-4xl">Global leaderboard</h1>
             <p className="mt-3 max-w-2xl text-sm text-white/65 sm:text-base">
-              Browse the full season standings for every player in The Prediction Paddock.
+              Browse the full {year} season standings for every player in The Prediction Paddock.
             </p>
           </div>
 
@@ -62,6 +72,13 @@ export default async function LeaderboardPage({ searchParams }: PageProps) {
             Back to home
           </Link>
         </div>
+
+        <YearFilter
+          label="Filter leaderboard by season"
+          years={seasons.map((season) => season.year)}
+          selectedYear={year}
+          basePath="/leaderboard"
+        />
 
         <section className="rounded-2xl border border-white/10 bg-white/5 p-5 sm:p-6">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -87,7 +104,7 @@ export default async function LeaderboardPage({ searchParams }: PageProps) {
               <div className="flex min-h-[42px] items-center">
                 {leaderboard.hasPreviousPage && (
                   <Link
-                    href={getLeaderboardPageHref(leaderboard.page - 1)}
+                    href={getLeaderboardPageHref(year, leaderboard.page - 1)}
                     className="inline-flex items-center justify-center rounded-full border-2 border-f1-red px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-f1-red/20"
                   >
                     Previous page
@@ -98,7 +115,7 @@ export default async function LeaderboardPage({ searchParams }: PageProps) {
               <div className="flex min-h-[42px] items-center justify-end">
                 {leaderboard.hasNextPage && (
                   <Link
-                    href={getLeaderboardPageHref(leaderboard.page + 1)}
+                    href={getLeaderboardPageHref(year, leaderboard.page + 1)}
                     className="inline-flex items-center justify-center rounded-full border-2 border-f1-red px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-f1-red/20"
                   >
                     Next page

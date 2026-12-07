@@ -6,8 +6,6 @@ import { getStoredSeasonOutcome } from '@/lib/services/seasonResults'
 import { scoreSeasonPrediction, type SeasonOutcome, type SeasonPredictionPicks } from '@/lib/seasonScoring'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-const CURRENT_YEAR = new Date().getFullYear()
-
 /**
  * Returns the end time of the last finished race/sprint (ISO string).
  * Used to decide if cached season scores are still valid.
@@ -142,7 +140,7 @@ export async function refreshSeasonPredictionPoints(
  * Compute total points for users in a given season: their race predictions in
  * that year plus their season prediction score (once the season has an outcome).
  */
-async function computeSeasonPointsForUsers(
+export async function computeSeasonPointsForUsers(
   supabase: SupabaseClient,
   userIds: string[],
   year: number
@@ -208,7 +206,7 @@ async function upsertSeasonPointsForUsers(
 
 export async function refreshUserSeasonPoints(
   userId: string,
-  year: number = CURRENT_YEAR,
+  year: number,
   client?: SupabaseClient
 ): Promise<number> {
   const supabase = client ?? createAdminClient()
@@ -222,7 +220,7 @@ export async function refreshUserSeasonPoints(
  */
 export async function getOrComputeUserSeasonPoints(
   userId: string,
-  year: number = CURRENT_YEAR
+  year: number
 ): Promise<number> {
   const result = await getOrComputeSeasonPointsForUsers([userId], year)
   return result[userId] ?? 0
@@ -251,7 +249,7 @@ async function computeAndPersistSeasonPointsForUsers(
  */
 export async function getOrComputeSeasonPointsForUsers(
   userIds: string[],
-  year: number = CURRENT_YEAR
+  year: number
 ): Promise<Record<string, number>> {
   if (userIds.length === 0) return {}
 

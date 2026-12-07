@@ -1,17 +1,19 @@
 import Link from 'next/link'
 
-interface PredictionYearFilterProps {
-  /** Years with predictions, newest first. */
+interface YearFilterProps {
+  /** Selectable years, newest first. */
   years: number[]
   selectedYear: number
   basePath: string
+  /** Accessible name, e.g. "Filter predictions by year". */
+  label: string
 }
 
-export default function PredictionYearFilter({ years, selectedYear, basePath }: PredictionYearFilterProps) {
+export default function YearFilter({ years, selectedYear, basePath, label }: YearFilterProps) {
   if (years.length === 0) return null
 
   return (
-    <nav aria-label="Filter predictions by year" className="mb-4 flex flex-wrap gap-2">
+    <nav aria-label={label} className="mb-4 flex flex-wrap gap-2">
       {years.map((year) => {
         const isSelected = year === selectedYear
         return (

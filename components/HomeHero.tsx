@@ -149,20 +149,17 @@ export default function HomeHero({
         </div>
       </div>
       <div className="relative z-10 mt-6 sm:mt-8 md:mt-10 flex justify-center">
-        {isLoggedIn ? (
+        {isLoggedIn && !predictionAvailability.canPredict ? (
+          <p className="px-4 text-center text-sm text-white/60 sm:text-base">
+            {predictionAvailability.reason || 'Predictions not available'}
+          </p>
+        ) : isLoggedIn ? (
           <button
             type="button"
-            onClick={() => predictionAvailability.canPredict && router.push('/predictions/race')}
-            disabled={!predictionAvailability.canPredict}
-            className={`px-5 py-2 sm:px-6 rounded-full font-medium transition-colors border-2 sm:border-4 text-center text-sm sm:text-base ${
-              predictionAvailability.canPredict
-                ? 'border-f1-red text-white cursor-pointer hover:bg-f1-red/20'
-                : 'border-white/30 text-white/60 cursor-not-allowed opacity-70'
-            }`}
+            onClick={() => router.push('/predictions/race')}
+            className="px-5 py-2 sm:px-6 rounded-full font-medium transition-colors border-2 sm:border-4 text-center text-sm sm:text-base border-f1-red text-white cursor-pointer hover:bg-f1-red/20"
           >
-            {predictionAvailability.canPredict
-              ? (hasPrediction ? 'Edit prediction' : 'Enter your prediction')
-              : predictionAvailability.reason || 'Predictions not available'}
+            {hasPrediction ? 'Edit prediction' : 'Enter your prediction'}
           </button>
         ) : (
           <Link

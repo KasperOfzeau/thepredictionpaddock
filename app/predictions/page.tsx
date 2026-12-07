@@ -4,7 +4,7 @@ import Nav from '@/components/Nav'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import UserPredictionsList from '@/components/UserPredictionsList'
-import PredictionYearFilter from '@/components/PredictionYearFilter'
+import YearFilter from '@/components/YearFilter'
 import { getPredictionOverviewForUser } from '@/lib/services/userPredictions'
 import { getNextEvent } from '@/lib/services/meetings'
 
@@ -86,7 +86,8 @@ export default async function PredictionsPage({ searchParams }: PageProps) {
               <h2 className="text-2xl font-semibold text-white">Overview</h2>
             </div>
 
-            <PredictionYearFilter
+            <YearFilter
+              label="Filter predictions by year"
               years={overview.years}
               selectedYear={overview.selectedYear}
               basePath="/predictions"

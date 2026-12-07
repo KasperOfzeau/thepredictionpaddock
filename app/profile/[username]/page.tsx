@@ -13,7 +13,7 @@ import { getProfileByUsername } from '@/lib/services/profiles'
 import { getAchievementProgressMapForUser } from '@/lib/services/achievements'
 import { getAchievement, MAX_SHOWCASED_ACHIEVEMENTS, type Achievement } from '@/lib/achievements/catalog'
 import type { UserAchievementProgress } from '@/lib/types'
-import PredictionYearFilter from '@/components/PredictionYearFilter'
+import YearFilter from '@/components/YearFilter'
 import UserPredictionsList from '@/components/UserPredictionsList'
 import AvatarWithDecoration from '@/components/AvatarWithDecoration'
 import ProfileLinkBadge from '@/components/ProfileLinkBadge'
@@ -395,7 +395,8 @@ export default async function ProfileByUsernamePage({ params, searchParams }: Pa
               </Link>
             ) : null}
           </div>
-          <PredictionYearFilter
+          <YearFilter
+            label="Filter predictions by year"
             years={overview.years}
             selectedYear={overview.selectedYear}
             basePath={`/profile/${encodeURIComponent(profile.username ?? usernameParam)}`}
