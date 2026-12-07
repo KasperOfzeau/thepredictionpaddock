@@ -70,6 +70,7 @@ interface OpenF1Session {
 interface OpenF1SessionResult {
   session_key: number
   driver_number: number
+  points: number | null
   dnf: boolean | null
   dns: boolean | null
 }
@@ -108,16 +109,38 @@ interface OpenF1Driver {
   headshot_url: string | null
 }
 
-interface OpenF1ChampionshipDriver {
-  driver_number: number
+interface OpenF1ChampionshipRow {
   position_current: number | null
+  points_start: number | null
   points_current: number | null
 }
 
-interface OpenF1ChampionshipTeam {
+interface OpenF1ChampionshipDriver extends OpenF1ChampionshipRow {
+  driver_number: number
+}
+
+interface OpenF1ChampionshipTeam extends OpenF1ChampionshipRow {
   team_name: string
-  position_current: number | null
-  points_current: number | null
+}
+
+/**
+ * Final standings: points before the last race plus the points in its result.
+ * OpenF1's own `points_current` comes from live timing and can miss a penalty
+ * given after the flag (Abu Dhabi 2026), while the race result does include it.
+ * Equal points keep OpenF1's order.
+ */
+function rankChampionship<T extends OpenF1ChampionshipRow>(
+  rows: T[],
+  getFinalRacePoints: (row: T) => number
+): { row: T; position: number; points: number }[] {
+  return rows
+    .filter((row) => row.position_current != null)
+    .map((row) => ({
+      row,
+      points: row.points_start == null ? row.points_current ?? 0 : row.points_start + getFinalRacePoints(row),
+    }))
+    .sort((a, b) => b.points - a.points || (a.row.position_current ?? 0) - (b.row.position_current ?? 0))
+    .map((entry, index) => ({ ...entry, position: index + 1 }))
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -434,6 +457,17 @@ export async function computeSeasonOutcome(
           .sort((a, b) => (sessionOrder.get(a.sessionKey) ?? 0) - (sessionOrder.get(b.sessionKey) ?? 0))
   if (fastestPitStops.length === 0) warnings.push('no stationary pit stop times at all')
 
+  // --- Championship points scored in the final race ---
+  const finalPointsByDriver = new Map<number, number>()
+  const finalPointsByTeam = new Map<string, number>()
+  for (const row of results) {
+    if (row.session_key !== finalRace.sessionKey) continue
+    const points = row.points ?? 0
+    const team = normalizeTeamKey(teamBySessionDriver.get(`${row.session_key}:${row.driver_number}`))
+    finalPointsByDriver.set(row.driver_number, points)
+    finalPointsByTeam.set(team, (finalPointsByTeam.get(team) ?? 0) + points)
+  }
+
   return {
     version: 1,
     year,
@@ -445,22 +479,14 @@ export async function computeSeasonOutcome(
     },
     minStarts,
     finalSessionKey: finalRace.sessionKey,
-    driversChampionship: championshipDrivers
-      .filter((row) => row.position_current != null)
-      .map((row) => ({
-        position: row.position_current as number,
-        driverNumber: row.driver_number,
-        points: row.points_current ?? 0,
-      }))
-      .sort((a, b) => a.position - b.position),
-    constructorsChampionship: championshipTeams
-      .filter((row) => row.position_current != null)
-      .map((row) => ({
-        position: row.position_current as number,
-        teamName: row.team_name,
-        points: row.points_current ?? 0,
-      }))
-      .sort((a, b) => a.position - b.position),
+    driversChampionship: rankChampionship(
+      championshipDrivers,
+      (row) => finalPointsByDriver.get(row.driver_number) ?? 0
+    ).map(({ row, position, points }) => ({ position, driverNumber: row.driver_number, points })),
+    constructorsChampionship: rankChampionship(
+      championshipTeams,
+      (row) => finalPointsByTeam.get(normalizeTeamKey(row.team_name)) ?? 0
+    ).map(({ row, position, points }) => ({ position, teamName: row.team_name, points })),
     fastestPitStops,
     driverStats,
     safetyCars: countSafetyCarPeriods(raceControl),
