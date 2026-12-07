@@ -10,6 +10,8 @@ import TeamDropdown from './TeamDropdown'
 
 interface SeasonPredictionsBlockProps {
   show: boolean
+  /** False until there is driver data for `seasonYear`; the button is disabled until then. */
+  isOpen: boolean
   /**
    * The upcoming season this form saves to. Must match the season whose first
    * race weekend decides whether the block is shown, so a January visit can't
@@ -24,7 +26,7 @@ const primaryButtonClassName =
   'rounded-full bg-f1-red px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-f1-red-hover disabled:cursor-not-allowed disabled:opacity-50'
 const errorAlertClassName = 'mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300'
 
-export default function SeasonPredictionsBlock({ show, seasonYear }: SeasonPredictionsBlockProps) {
+export default function SeasonPredictionsBlock({ show, isOpen, seasonYear }: SeasonPredictionsBlockProps) {
   const [popupOpen, setPopupOpen] = useState(false)
   const [drivers, setDrivers] = useState<Driver[]>([])
   const [teams, setTeams] = useState<TeamFromDrivers[]>([])
@@ -115,9 +117,16 @@ export default function SeasonPredictionsBlock({ show, seasonYear }: SeasonPredi
         <button
           type="button"
           onClick={() => setPopupOpen(true)}
-          className="border-2 border-f1-red text-white px-4 py-2 rounded-full text-sm font-medium transition-colors hover:bg-f1-red/20"
+          disabled={!isOpen}
+          className={`border-2 px-4 py-2 rounded-full text-sm font-medium transition-colors ${
+            isOpen
+              ? 'border-f1-red text-white hover:bg-f1-red/20'
+              : 'border-white/30 text-white/60 cursor-not-allowed opacity-70'
+          }`}
         >
-          {hasExistingPrediction ? 'Edit season prediction' : 'Make season predictions'}
+          {!isOpen
+            ? 'Driver data not available yet'
+            : hasExistingPrediction ? 'Edit season prediction' : 'Make season predictions'}
         </button>
       </div>
 

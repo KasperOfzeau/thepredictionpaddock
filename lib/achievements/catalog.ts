@@ -8,10 +8,6 @@
  * (lib/services/achievements.ts). This file is only ever read — to render
  * the catalog and to look up tier thresholds when deciding whether a write
  * just crossed one.
- *
- * `dormant: true` marks achievements whose badge assets already exist but
- * whose award logic isn't wired up yet (cross-user achievements that need a
- * periodic job across all participants). They still render as locked.
  */
 
 const ICON_BASE = '/images/assets/achievments'
@@ -38,8 +34,6 @@ export interface Achievement {
   label: string
   description: string
   secret?: boolean
-  /** True while award logic for this achievement isn't wired up yet. */
-  dormant?: boolean
   tiers: AchievementTier[]
 }
 
@@ -132,7 +126,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     id: 'iron_man',
     category: 'consistency',
     label: 'Iron Man',
-    description: 'Predict races in a row without missing one.',
+    description: 'Predict races and sprints in a row without missing one.',
     tiers: [
       { tier: 1, threshold: 5, label: 'Bronze', icon: `${ICON_BASE}/iron-man-bronze.svg` },
       { tier: 2, threshold: 10, label: 'Silver', icon: `${ICON_BASE}/iron-man-silver.svg` },
@@ -154,17 +148,16 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     id: 'season_ticket',
     category: 'consistency',
     label: 'Season Ticket',
-    description: 'Predict every race of a season.',
+    description: 'Predict every race and sprint of a season.',
     tiers: [{ tier: 1, threshold: 1, label: 'Unlocked', icon: `${ICON_BASE}/season-ticket.svg` }],
   },
 
-  // Competition (dormant: needs a cross-user periodic job, see plan)
+  // Competition (awarded from cron, see lib/services/competitionAchievements.ts)
   {
     id: 'race_winner',
     category: 'competition',
     label: 'Race Winner',
     description: 'Best prediction of the weekend on the global leaderboard.',
-    dormant: true,
     tiers: [
       { tier: 1, threshold: 1, label: 'Bronze', icon: `${ICON_BASE}/race-winner-bronze.svg` },
       { tier: 2, threshold: 3, label: 'Silver', icon: `${ICON_BASE}/race-winner-silver.svg` },
@@ -175,12 +168,11 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     id: 'pool_leader',
     category: 'competition',
     label: 'Pool Leader',
-    description: 'Top your pool after a race.',
-    dormant: true,
+    description: 'Finish a season at the top of your pool.',
     tiers: [
       { tier: 1, threshold: 1, label: 'Bronze', icon: `${ICON_BASE}/pool-leader-bronze.svg` },
-      { tier: 2, threshold: 5, label: 'Silver', icon: `${ICON_BASE}/pool-leader-silver.svg` },
-      { tier: 3, threshold: 15, label: 'Gold', icon: `${ICON_BASE}/pool-leader-gold.svg` },
+      { tier: 2, threshold: 2, label: 'Silver', icon: `${ICON_BASE}/pool-leader-silver.svg` },
+      { tier: 3, threshold: 3, label: 'Gold', icon: `${ICON_BASE}/pool-leader-gold.svg` },
     ],
   },
   {
@@ -188,7 +180,6 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     category: 'competition',
     label: 'World Champion',
     description: 'Finish a season first on the global leaderboard.',
-    dormant: true,
     tiers: [{ tier: 1, threshold: 1, label: 'Unlocked', icon: `${ICON_BASE}/world-champion.svg` }],
   },
 
@@ -229,7 +220,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     id: 'secret_dnf',
     category: 'secret',
     label: 'DNF',
-    description: 'Miss a race after a streak of 10.',
+    description: 'Miss a race or sprint after a streak of 10.',
     secret: true,
     tiers: [{ tier: 1, threshold: 1, label: 'Unlocked', icon: `${ICON_BASE}/secret-dnf.svg` }],
   },
@@ -239,7 +230,6 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     label: 'Photo Finish',
     description: 'Win your pool by a single point.',
     secret: true,
-    dormant: true,
     tiers: [{ tier: 1, threshold: 1, label: 'Unlocked', icon: `${ICON_BASE}/secret-photo-finish.svg` }],
   },
 ]

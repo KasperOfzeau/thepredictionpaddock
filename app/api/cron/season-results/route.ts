@@ -10,6 +10,7 @@ import {
   getStoredSeasonResult,
   saveSeasonOutcome,
 } from '@/lib/services/seasonResults'
+import { awardSeasonEndAchievements } from '@/lib/services/competitionAchievements'
 import { refreshSeasonPredictionPoints } from '@/lib/services/seasonScores'
 import { getSeasonWinners, scoreSeasonPrediction, type SeasonOutcome } from '@/lib/seasonScoring'
 import type { SeasonPrediction } from '@/lib/types'
@@ -22,6 +23,8 @@ import type { SeasonPrediction } from '@/lib/types'
  * - before the final race + SEASON_RESULTS_DELAY_HOURS it does nothing;
  * - until the final race + SEASON_RESULTS_FINAL_AFTER_HOURS each run recomputes
  *   (late penalties / OpenF1 corrections); after that the outcome is final;
+ * - once the outcome is final (or locked) the end-of-season achievements are
+ *   handed out, exactly once per season;
  * - a locked row (`is_locked = true`, edited by hand) is never overwritten.
  *
  * Query params:
@@ -92,6 +95,16 @@ async function previewScores(admin: SupabaseClient, year: number, outcome: Seaso
     .sort((a, b) => b.total - a.total)
 }
 
+/** Never throws: a problem with achievements must not block the season points. Retried on the next run. */
+async function awardAchievements(admin: SupabaseClient, year: number) {
+  try {
+    return await awardSeasonEndAchievements(admin, year)
+  } catch (error) {
+    console.error('[cron/season-results] achievements:', error)
+    return { status: 'error', error: error instanceof Error ? error.message : 'Unknown error' }
+  }
+}
+
 function expireLeaderboard() {
   revalidateTag(LEADERBOARD_TAG, { expire: 0 })
 }
@@ -127,7 +140,12 @@ export async function GET(request: NextRequest) {
     if (stored?.isLocked) {
       const updatedPredictions = await refreshSeasonPredictionPoints(admin, year, { outcome: stored.outcome })
       if (updatedPredictions > 0) expireLeaderboard()
-      return NextResponse.json({ status: 'locked', year, updatedPredictions })
+      return NextResponse.json({
+        status: 'locked',
+        year,
+        updatedPredictions,
+        achievements: await awardAchievements(admin, year),
+      })
     }
 
     const sessions = await getSeasonSessions(year)
@@ -148,7 +166,13 @@ export async function GET(request: NextRequest) {
     if (stored && !force && Date.parse(stored.computedAt) >= schedule.finalAt.getTime()) {
       const updatedPredictions = await refreshSeasonPredictionPoints(admin, year, { outcome: stored.outcome })
       if (updatedPredictions > 0) expireLeaderboard()
-      return NextResponse.json({ status: 'final', year, computedAt: stored.computedAt, updatedPredictions })
+      return NextResponse.json({
+        status: 'final',
+        year,
+        computedAt: stored.computedAt,
+        updatedPredictions,
+        achievements: await awardAchievements(admin, year),
+      })
     }
 
     // force=1 is the manual escape hatch: also accept data gaps (listed in outcome.warnings).
@@ -157,10 +181,12 @@ export async function GET(request: NextRequest) {
     const updatedPredictions = await refreshSeasonPredictionPoints(admin, year, { outcome })
     expireLeaderboard()
 
+    const isFinal = now >= schedule.finalAt.getTime()
     return NextResponse.json({
       status: 'stored',
       year,
-      isFinal: now >= schedule.finalAt.getTime(),
+      isFinal,
+      achievements: isFinal ? await awardAchievements(admin, year) : undefined,
       summary: summarize(outcome),
       updatedPredictions,
     })

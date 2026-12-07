@@ -1,7 +1,9 @@
 import { createClient } from '@/lib/supabase/server'
-import type { Prediction } from '@/lib/types'
+import type { Prediction, SeasonPrediction } from '@/lib/types'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getQualifyingForMeeting } from '@/lib/services/sessions'
+import { getStoredSeasonOutcome } from '@/lib/services/seasonResults'
+import type { SeasonOutcome } from '@/lib/seasonScoring'
 import { refreshPointsForSession } from '@/lib/services/scoring'
 
 export interface PredictionWithMeta {
@@ -17,11 +19,12 @@ export interface PredictionWithMeta {
 }
 
 /**
- * Fetch the last N predictions for a user with meeting info and session key for result/drivers.
+ * Fetch a user's last N predictions of one season with meeting info and session key for result/drivers.
  * Pass a client (e.g. admin) when the caller is unauthenticated so RLS does not block reading other users' predictions.
  */
 export async function getRecentPredictionsForUser(
   userId: string,
+  year: number,
   limit: number | null = 5,
   client?: SupabaseClient
 ): Promise<PredictionWithMeta[]> {
@@ -29,8 +32,9 @@ export async function getRecentPredictionsForUser(
 
   let query = supabase
     .from('predictions')
-    .select('*')
+    .select('*, sessions!inner(year)')
     .eq('user_id', userId)
+    .eq('sessions.year', year)
     .not('session_key', 'is', null)
     .order('updated_at', { ascending: false })
 
@@ -146,4 +150,57 @@ export async function getRecentPredictionsForUser(
   }
 
   return result
+}
+
+export interface PredictionOverview {
+  /** Years in which the user predicted anything, newest first. */
+  years: number[]
+  selectedYear: number
+  items: PredictionWithMeta[]
+  seasonPrediction: SeasonPrediction | null
+  /** End-of-season facts for `selectedYear`; null until that season has been scored. */
+  seasonOutcome: SeasonOutcome | null
+}
+
+/**
+ * One year of a user's predictions (races, sprints and season prediction).
+ * Falls back to their most recent year when `requestedYear` is missing or has
+ * no predictions.
+ */
+export async function getPredictionOverviewForUser(
+  userId: string,
+  {
+    requestedYear,
+    limit,
+    client,
+  }: { requestedYear?: string | string[]; limit: number | null; client: SupabaseClient }
+): Promise<PredictionOverview> {
+  const [{ data: predictionRows }, { data: seasonRows }] = await Promise.all([
+    client.from('predictions').select('sessions!inner(year)').eq('user_id', userId),
+    client.from('season_predictions').select('*').eq('user_id', userId),
+  ])
+
+  const seasonPredictions = (seasonRows ?? []) as SeasonPrediction[]
+  const predictionYears = ((predictionRows ?? []) as unknown as { sessions: { year: number } }[]).map(
+    (row) => row.sessions.year
+  )
+  const years = Array.from(
+    new Set([...predictionYears, ...seasonPredictions.map((season) => season.season_year)])
+  ).sort((a, b) => b - a)
+
+  const selectedYear =
+    years.find((year) => String(year) === requestedYear) ?? years[0] ?? new Date().getFullYear()
+
+  const [items, seasonOutcome] = await Promise.all([
+    getRecentPredictionsForUser(userId, selectedYear, limit, client),
+    getStoredSeasonOutcome(selectedYear, client),
+  ])
+
+  return {
+    years,
+    selectedYear,
+    items,
+    seasonPrediction: seasonPredictions.find((season) => season.season_year === selectedYear) ?? null,
+    seasonOutcome,
+  }
 }

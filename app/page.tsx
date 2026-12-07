@@ -12,6 +12,7 @@ import {
   canMakePredictionForPublic,
   isBeforeFirstRaceWeekendForPublic,
 } from '@/lib/services/meetings'
+import { getLatestDriverRosterForSeason } from '@/lib/services/predictions.server'
 import { getGlobalLeaderboard, getTopPredictionsForSession } from '@/lib/services/leaderboard'
 import PreviousRaceCard from '@/components/PreviousRaceCard'
 import HomeHero from '@/components/HomeHero'
@@ -129,6 +130,21 @@ const getCachedIsBeforeFirstRaceWeekend = unstable_cache(
     }
   },
   ['home-is-before-first-race-weekend'],
+  { revalidate: 60 }
+)
+
+// Season predictions store driver numbers, so they only open once OpenF1 has
+// drivers for that season (from pre-season testing).
+const getCachedHasSeasonRoster = unstable_cache(
+  async (seasonYear: number) => {
+    try {
+      return (await getLatestDriverRosterForSeason(seasonYear)).length > 0
+    } catch (e) {
+      console.error('Season roster:', e)
+      return false
+    }
+  },
+  ['home-has-season-roster'],
   { revalidate: 60 }
 )
 
@@ -253,6 +269,12 @@ export default async function HomePage() {
     showSeasonPredictionsBlockPromise,
   ])
 
+  // Same year isBeforeFirstRaceWeekendForPublic() checks: the upcoming season.
+  const upcomingSeasonYear = new Date().getFullYear()
+  const seasonPredictionsOpen = showSeasonPredictionsBlock
+    ? await getCachedHasSeasonRoster(upcomingSeasonYear)
+    : false
+
   const nextEventHasPrediction = !!nextPredictionResult.data
   const previousPoints = previousPrediction?.points ?? null
 
@@ -295,8 +317,11 @@ export default async function HomePage() {
 
           <section className="max-w-7xl mx-auto px-6 pt-8 pb-4 flex flex-col gap-6">
             {showSeasonPredictionsBlock && (
-              // Same year isBeforeFirstRaceWeekendForPublic() checks: the upcoming season.
-              <SeasonPredictionsBlock show={true} seasonYear={new Date().getFullYear()} />
+              <SeasonPredictionsBlock
+                show={true}
+                isOpen={seasonPredictionsOpen}
+                seasonYear={upcomingSeasonYear}
+              />
             )}
             <InstagramFollowBlock />
           </section>

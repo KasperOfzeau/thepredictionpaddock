@@ -71,6 +71,14 @@ export async function getDriverRosterForUpcomingMeeting(
     if (drivers.length > 0) return drivers
   }
 
+  return getLatestDriverRosterForSeason(seasonYear)
+}
+
+/**
+ * Roster of the latest meeting (testing included), or empty when that meeting
+ * isn't from `seasonYear`: last season's driver numbers and teams don't count.
+ */
+export async function getLatestDriverRosterForSeason(seasonYear: number): Promise<Driver[]> {
   const latestRoster = await fetchDriversForMeetingKey('latest')
   if (latestRoster.length === 0) return []
 

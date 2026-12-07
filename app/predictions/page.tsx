@@ -4,16 +4,21 @@ import Nav from '@/components/Nav'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import UserPredictionsList from '@/components/UserPredictionsList'
-import { getRecentPredictionsForUser } from '@/lib/services/userPredictions'
+import PredictionYearFilter from '@/components/PredictionYearFilter'
+import { getPredictionOverviewForUser } from '@/lib/services/userPredictions'
 import { getNextEvent } from '@/lib/services/meetings'
-import { getStoredSeasonOutcome } from '@/lib/services/seasonResults'
 
 export const metadata: Metadata = {
   title: 'Predictions | The Prediction Paddock',
   description: 'View all your F1 predictions.',
 }
 
-export default async function PredictionsPage() {
+interface PageProps {
+  searchParams: Promise<{ year?: string | string[] }>
+}
+
+export default async function PredictionsPage({ searchParams }: PageProps) {
+  const { year: requestedYear } = await searchParams
   const supabase = await createClient()
   const {
     data: { user },
@@ -24,25 +29,14 @@ export default async function PredictionsPage() {
     redirect('/login')
   }
 
-  const currentSeasonYear = new Date().getMonth() === 0
-    ? new Date().getFullYear() - 1
-    : new Date().getFullYear()
-
-  const [nextEvent, { data: profile }, allPredictions, { data: seasonPrediction }, seasonOutcome] = await Promise.all([
+  const [nextEvent, { data: profile }, overview] = await Promise.all([
     getNextEvent(),
     supabase
       .from('profiles')
       .select('username, avatar_url')
       .eq('id', user.id)
       .maybeSingle(),
-    getRecentPredictionsForUser(user.id, null, supabase),
-    supabase
-      .from('season_predictions')
-      .select('*')
-      .eq('user_id', user.id)
-      .eq('season_year', currentSeasonYear)
-      .maybeSingle(),
-    getStoredSeasonOutcome(currentSeasonYear, supabase),
+    getPredictionOverviewForUser(user.id, { requestedYear, limit: null, client: supabase }),
   ])
 
   let hasUpcomingRacePrediction = false
@@ -92,11 +86,17 @@ export default async function PredictionsPage() {
               <h2 className="text-2xl font-semibold text-white">Overview</h2>
             </div>
 
+            <PredictionYearFilter
+              years={overview.years}
+              selectedYear={overview.selectedYear}
+              basePath="/predictions"
+            />
             <UserPredictionsList
-              items={allPredictions}
-              seasonPrediction={seasonPrediction ?? null}
-              seasonYear={currentSeasonYear}
-              seasonOutcome={seasonOutcome}
+              key={overview.selectedYear}
+              items={overview.items}
+              seasonPrediction={overview.seasonPrediction}
+              seasonYear={overview.selectedYear}
+              seasonOutcome={overview.seasonOutcome}
               isOwnProfile={true}
               sharerName={profile?.username ?? null}
               sharerAvatarUrl={profile?.avatar_url ?? null}

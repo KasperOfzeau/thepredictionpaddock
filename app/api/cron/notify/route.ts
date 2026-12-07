@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { refreshRaceStreakAchievements } from '@/lib/services/achievements'
+import { refreshRaceWinnerAchievements } from '@/lib/services/competitionAchievements'
 import { sendPushToUser } from '@/lib/services/pushNotifications'
 
 const MINUTE_MS = 60 * 1000
@@ -159,6 +161,21 @@ async function sendPreparedNotifications(
   return notifications.length
 }
 
+/** Hourly achievement check. Never rejects, so it can't get in the way of the reminders. */
+async function refreshAchievements(supabase: ReturnType<typeof createAdminClient>) {
+  const failed: string[] = []
+  const tasks = { streaks: refreshRaceStreakAchievements, raceWinner: refreshRaceWinnerAchievements }
+  for (const [name, refresh] of Object.entries(tasks)) {
+    try {
+      await refresh(supabase)
+    } catch (error) {
+      console.error(`[cron/notify] ${name} achievements:`, error)
+      failed.push(name)
+    }
+  }
+  return failed.length ? { ok: false, failed } : { ok: true }
+}
+
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get('authorization')
   const expected = `Bearer ${process.env.CRON_SECRET}`
@@ -169,6 +186,7 @@ export async function GET(request: NextRequest) {
 
   const supabase = createAdminClient()
   const now = new Date()
+  const achievementsPromise = refreshAchievements(supabase)
   const predictionWindow = getWindow(now, 3, 4)
   const raceWindow = getWindow(now, 0, 2)
 
@@ -193,7 +211,12 @@ export async function GET(request: NextRequest) {
   ])
 
   if (!subscribedUserIds.length) {
-    return NextResponse.json({ ok: true, sent: 0, reason: 'No subscribed users found.' })
+    return NextResponse.json({
+      ok: true,
+      sent: 0,
+      reason: 'No subscribed users found.',
+      achievements: await achievementsPromise,
+    })
   }
 
   let predictionRemindersSent = 0
@@ -287,6 +310,7 @@ export async function GET(request: NextRequest) {
     sent: predictionRemindersSent + raceStartNotificationsSent,
     predictionRemindersSent,
     raceStartNotificationsSent,
+    achievements: await achievementsPromise,
     windows: {
       predictionReminder: {
         from: predictionWindow.from.toISOString(),

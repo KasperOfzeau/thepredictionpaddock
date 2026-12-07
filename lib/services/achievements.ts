@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { fetchAllPages } from '@/lib/supabase/fetchAllPages'
 import { sendPushToUser } from '@/lib/services/pushNotifications'
 import { getAchievement, tierForValue, type Achievement } from '@/lib/achievements/catalog'
 import type { Prediction, Session, UserAchievementProgress } from '@/lib/types'
@@ -215,96 +216,120 @@ export async function handlePoolMemberAdded(admin: SupabaseClient, poolId: strin
   await awardProgress(admin, pool.created_by, 'team_principal', { setValue: count ?? 0 })
 }
 
-interface SeasonRaceSession {
-  session_key: number
-  date_start: string
+/** Stored progress for the given achievements, keyed by `${userId}:${achievementId}`. */
+export async function getProgressByUser(
+  admin: SupabaseClient,
+  achievementIds: string[]
+): Promise<Map<string, ProgressRow>> {
+  const rows = await fetchAllPages<ProgressRow>((from, to) =>
+    admin
+      .from('user_achievement_progress')
+      .select('user_id, achievement_id, current_value, current_tier')
+      .in('achievement_id', achievementIds)
+      .order('user_id')
+      .order('achievement_id')
+      .range(from, to)
+  )
+  return new Map(rows.map((row) => [`${row.user_id}:${row.achievement_id}`, row]))
 }
+
+/** Missing a session after a streak of at least this many earns the secret DNF. */
+const DNF_STREAK = 10
+/** Years with fewer stored races than this are incomplete history, not a season. */
+const MIN_SEASON_RACES = 10
 
 /**
- * Every Race session that has already locked (date_start in the past), in
- * order. Iron Man / DNF run across the whole timeline (not just one season)
- * since a streak spans a season change. Deliberately excludes future races:
- * a race that hasn't happened yet has no prediction because it isn't due
- * yet, not because anyone "missed" it — including it here would make the
- * next-scheduled race always look like a miss right after your last streak.
+ * Iron Man (current streak), the secret DNF (missed one after a streak of 10)
+ * and Season Ticket (a full season) for every user with predictions. Races and
+ * sprints both count, and streaks carry over between seasons.
+ *
+ * Runs from cron, because there is no user action to hook into when someone
+ * misses a session. A session counts once it has been scored, so upcoming and
+ * cancelled sessions are never seen as missed.
  */
-async function getAllRaceSessions(admin: SupabaseClient): Promise<SeasonRaceSession[]> {
-  const { data } = await admin
-    .from('sessions')
-    .select('session_key, date_start')
-    .eq('session_name', 'Race')
-    .lte('date_start', new Date().toISOString())
-    .order('date_start', { ascending: true })
+export async function refreshRaceStreakAchievements(admin: SupabaseClient, now = new Date()): Promise<void> {
+  const ironMan = getAchievement('iron_man')
+  if (!ironMan) return
 
-  return data ?? []
-}
+  const [startedSessions, predictions, progress, { data: upcomingMeetings, error: upcomingError }] = await Promise.all([
+    fetchAllPages<Pick<Session, 'session_key' | 'session_name' | 'year'>>((from, to) =>
+      admin
+        .from('sessions')
+        .select('session_key, session_name, year')
+        .in('session_name', ['Race', 'Sprint'])
+        .lte('date_start', now.toISOString())
+        .order('date_start')
+        .order('session_key')
+        .range(from, to)
+    ),
+    fetchAllPages<{ user_id: string; session_key: number; points: number | null }>((from, to) =>
+      admin
+        .from('predictions')
+        .select('user_id, session_key, points')
+        .not('session_key', 'is', null)
+        .order('id')
+        .range(from, to)
+    ),
+    getProgressByUser(admin, ['iron_man', 'season_ticket', 'secret_dnf']),
+    admin.from('meetings').select('year').gte('date_end', now.toISOString()),
+  ])
+  if (upcomingError) throw new Error(upcomingError.message)
 
-/** Race sessions for one season only — used for the 24/24 Season Ticket check. */
-async function getSeasonRaceSessions(
-  admin: SupabaseClient,
-  year: number
-): Promise<SeasonRaceSession[]> {
-  const { data } = await admin
-    .from('sessions')
-    .select('session_key, date_start')
-    .eq('session_name', 'Race')
-    .eq('year', year)
-    .order('date_start', { ascending: true })
+  const scoredKeys = new Set(predictions.filter((p) => p.points !== null).map((p) => p.session_key))
+  const sessions = startedSessions.filter((session) => scoredKeys.has(session.session_key))
 
-  return data ?? []
-}
+  // A season is complete when no weekend is left and its last session has been scored.
+  const yearsWithUpcomingMeetings = new Set((upcomingMeetings ?? []).map((meeting) => meeting.year as number))
+  const completedSeasons = Array.from(new Set(sessions.map((session) => session.year)))
+    .filter((year) => {
+      const lastStarted = startedSessions.filter((session) => session.year === year).at(-1)
+      return !yearsWithUpcomingMeetings.has(year) && !!lastStarted && scoredKeys.has(lastStarted.session_key)
+    })
+    .map((year) => sessions.filter((session) => session.year === year))
+    .filter((season) => season.filter((session) => session.session_name === 'Race').length >= MIN_SEASON_RACES)
 
-/**
- * Iron Man (current streak), Season Ticket (24/24) and the secret DNF
- * (missed a race after a streak of 10) all fall out of the same
- * "which races did this user predict" lookup, so they're computed together
- * in one pass.
- */
-async function handleRaceStreakAchievements(
-  admin: SupabaseClient,
-  userId: string,
-  session: Pick<Session, 'session_key' | 'year'>
-): Promise<void> {
-  const allRaceSessions = await getAllRaceSessions(admin)
-  const currentIndex = allRaceSessions.findIndex((s) => s.session_key === session.session_key)
-  if (currentIndex === -1) return
-
-  const sessionKeys = allRaceSessions.map((s) => s.session_key)
-  const { data: userPredictions } = await admin
-    .from('predictions')
-    .select('session_key')
-    .eq('user_id', userId)
-    .in('session_key', sessionKeys)
-
-  const predictedSet = new Set((userPredictions ?? []).map((p) => p.session_key as number))
-
-  let streak = 0
-  for (let i = currentIndex; i >= 0; i--) {
-    if (predictedSet.has(allRaceSessions[i].session_key)) streak++
-    else break
+  const predictedByUser = new Map<string, Set<number>>()
+  for (const prediction of predictions) {
+    const predicted = predictedByUser.get(prediction.user_id) ?? new Set<number>()
+    predicted.add(prediction.session_key)
+    predictedByUser.set(prediction.user_id, predicted)
   }
-  await awardProgress(admin, userId, 'iron_man', { setValue: streak })
 
-  let bestStreakBeforeAGap = 0
-  let running = 0
-  for (let i = 0; i < currentIndex; i++) {
-    if (predictedSet.has(allRaceSessions[i].session_key)) {
-      running++
-    } else {
-      bestStreakBeforeAGap = Math.max(bestStreakBeforeAGap, running)
-      running = 0
+  for (const [userId, predicted] of predictedByUser) {
+    let streak = 0
+    let bestStreak = 0
+    let missedAfterStreak = false
+    for (const session of sessions) {
+      if (predicted.has(session.session_key)) {
+        streak += 1
+        bestStreak = Math.max(bestStreak, streak)
+      } else {
+        if (streak >= DNF_STREAK) missedAfterStreak = true
+        streak = 0
+      }
     }
-  }
-  if (bestStreakBeforeAGap >= 10) {
-    await awardProgress(admin, userId, 'secret_dnf', { setValue: 1 })
-  }
 
-  const seasonRaceSessions = await getSeasonRaceSessions(admin, session.year)
-  const currentIsLastRaceOfSeason = seasonRaceSessions.length > 0
-    && seasonRaceSessions[seasonRaceSessions.length - 1].session_key === session.session_key
-  const predictedAllSoFarThisSeason = seasonRaceSessions.every((s) => predictedSet.has(s.session_key))
-  if (currentIsLastRaceOfSeason && predictedAllSoFarThisSeason) {
-    await awardProgress(admin, userId, 'season_ticket', { setValue: 1 })
+    // A tier once reached stays, even if the streak broke before it was awarded:
+    // unlock it with the best streak first, then store the current one.
+    const stored = progress.get(`${userId}:iron_man`)
+    const missesTier = tierForValue(ironMan, bestStreak) > (stored?.current_tier ?? 0)
+    if (missesTier && bestStreak > streak) {
+      await awardProgress(admin, userId, 'iron_man', { setValue: bestStreak })
+    }
+    if (missesTier || streak !== (stored?.current_value ?? 0)) {
+      await awardProgress(admin, userId, 'iron_man', { setValue: streak })
+    }
+
+    if (missedAfterStreak && !progress.get(`${userId}:secret_dnf`)?.current_tier) {
+      await awardProgress(admin, userId, 'secret_dnf', { setValue: 1 })
+    }
+
+    const hasFullSeason = completedSeasons.some((season) =>
+      season.every((session) => predicted.has(session.session_key))
+    )
+    if (hasFullSeason && !progress.get(`${userId}:season_ticket`)?.current_tier) {
+      await awardProgress(admin, userId, 'season_ticket', { setValue: 1 })
+    }
   }
 }
 
@@ -400,7 +425,6 @@ export async function handlePredictionSaved(
   const tasks: Promise<unknown>[] = [handleLateBraker(admin, userId, session)]
 
   if (session.session_name === 'Race') {
-    tasks.push(handleRaceStreakAchievements(admin, userId, session))
     tasks.push(handleDejaVu(admin, userId, session, prediction))
   }
   if (isEdit) {

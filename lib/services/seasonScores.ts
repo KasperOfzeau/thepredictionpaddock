@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
+import { fetchAllPages } from '@/lib/supabase/fetchAllPages'
 import { getLastEvent } from '@/lib/services/meetings'
 import { refreshPointsForSession } from '@/lib/services/scoring'
 import { getStoredSeasonOutcome } from '@/lib/services/seasonResults'
@@ -64,8 +65,6 @@ async function refreshAvailablePredictionPointsForUsers(
   return updatedUserIds
 }
 
-const PAGE_SIZE = 1000
-
 /** Columns needed to score a season prediction (never the user-writable `points`). */
 const SEASON_PICK_COLUMNS =
   'id, user_id, points, constructors_1st, constructors_2nd, constructors_3rd, fastest_pitstop_team, ' +
@@ -74,24 +73,7 @@ const SEASON_PICK_COLUMNS =
 
 type SeasonPickRow = SeasonPredictionPicks & { id: string; user_id: string; points: number | null }
 
-/**
- * Read every row of a query, `PAGE_SIZE` at a time. PostgREST caps responses
- * (1000 rows by default), so a single select silently truncates large sets.
- * The query must have a stable order for the pages to line up.
- */
-async function fetchAllPages<T>(
-  fetchPage: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
-): Promise<T[]> {
-  const rows: T[] = []
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await fetchPage(from, from + PAGE_SIZE - 1)
-    if (error) throw new Error(error.message)
-    rows.push(...((data ?? []) as T[]))
-    if (!data || data.length < PAGE_SIZE) return rows
-  }
-}
-
-async function fetchSeasonPickRows(supabase: SupabaseClient, year: number): Promise<SeasonPickRow[]> {
+export async function fetchSeasonPickRows(supabase: SupabaseClient, year: number): Promise<SeasonPickRow[]> {
   return fetchAllPages<SeasonPickRow>((from, to) =>
     supabase
       .from('season_predictions')

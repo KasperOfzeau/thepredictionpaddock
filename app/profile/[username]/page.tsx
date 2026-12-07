@@ -6,20 +6,21 @@ import { createClient } from '@/lib/supabase/server'
 import { getAdminClientIfAvailable } from '@/lib/supabase/admin'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import Nav from '@/components/Nav'
-import { getRecentPredictionsForUser } from '@/lib/services/userPredictions'
+import { getPredictionOverviewForUser } from '@/lib/services/userPredictions'
 import { getGlobalLeaderboardRankForUser } from '@/lib/services/leaderboard'
 import { getGarageForUser } from '@/lib/services/garage'
 import { getProfileByUsername } from '@/lib/services/profiles'
 import { getAchievementProgressMapForUser } from '@/lib/services/achievements'
-import { getStoredSeasonOutcome } from '@/lib/services/seasonResults'
 import { getAchievement, MAX_SHOWCASED_ACHIEVEMENTS, type Achievement } from '@/lib/achievements/catalog'
 import type { UserAchievementProgress } from '@/lib/types'
+import PredictionYearFilter from '@/components/PredictionYearFilter'
 import UserPredictionsList from '@/components/UserPredictionsList'
 import AvatarWithDecoration from '@/components/AvatarWithDecoration'
 import ProfileLinkBadge from '@/components/ProfileLinkBadge'
 
 interface PageProps {
   params: Promise<{ username: string }>
+  searchParams: Promise<{ year?: string | string[] }>
 }
 
 const stripeOverlayStyle = {
@@ -61,8 +62,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 }
 
-export default async function ProfileByUsernamePage({ params }: PageProps) {
-  const { username: usernameParam } = await params
+export default async function ProfileByUsernamePage({ params, searchParams }: PageProps) {
+  const [{ username: usernameParam }, { year: requestedYear }] = await Promise.all([params, searchParams])
   const supabase = await createClient()
 
   const { data: { user: currentUser } } = await supabase.auth.getUser()
@@ -85,17 +86,10 @@ export default async function ProfileByUsernamePage({ params }: PageProps) {
       '[profile] SUPABASE_SERVICE_ROLE_KEY not available at runtime – other users’ season predictions will be hidden. Check Vercel env vars and redeploy.'
     )
   }
-  const clientForSeason = adminOptional ?? supabase
   const adminClient: SupabaseClient = adminOptional ?? supabase
 
-  const [recentPredictions, seasonRes, rankInfo, predictionCountRes, maxPointsRes, garage, achievementProgress, seasonOutcome] = await Promise.all([
-    getRecentPredictionsForUser(profile.id, 5, adminClient),
-    clientForSeason
-      .from('season_predictions')
-      .select('*')
-      .eq('user_id', profile.id)
-      .eq('season_year', currentSeasonYear)
-      .maybeSingle(),
+  const [overview, rankInfo, predictionCountRes, maxPointsRes, garage, achievementProgress] = await Promise.all([
+    getPredictionOverviewForUser(profile.id, { requestedYear, limit: 5, client: adminClient }),
     getGlobalLeaderboardRankForUser(profile.id),
     adminClient.from('predictions').select('*', { count: 'exact', head: true }).eq('user_id', profile.id),
     adminClient
@@ -105,7 +99,6 @@ export default async function ProfileByUsernamePage({ params }: PageProps) {
       .not('points', 'is', null),
     getGarageForUser(profile.id, currentSeasonYear, adminClient),
     getAchievementProgressMapForUser(adminClient, profile.id),
-    getStoredSeasonOutcome(currentSeasonYear, adminClient),
   ])
 
   // Only ever show ids that (a) the profile owner picked and (b) are
@@ -126,7 +119,6 @@ export default async function ProfileByUsernamePage({ params }: PageProps) {
     .filter((entry): entry is ShowcasedAchievement => entry !== null)
     .slice(0, MAX_SHOWCASED_ACHIEVEMENTS)
 
-  const seasonPrediction = seasonRes.data ?? null
   const predictionCount = predictionCountRes.count ?? 0
   const pointsRows = maxPointsRes.data ?? []
   const bestRacePoints =
@@ -396,18 +388,24 @@ export default async function ProfileByUsernamePage({ params }: PageProps) {
             </h2>
             {isOwnProfile ? (
               <Link
-                href="/predictions"
+                href={`/predictions?year=${overview.selectedYear}`}
                 className="inline-flex items-center rounded-full border-2 border-f1-red px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-f1-red/20"
               >
                 See all
               </Link>
             ) : null}
           </div>
+          <PredictionYearFilter
+            years={overview.years}
+            selectedYear={overview.selectedYear}
+            basePath={`/profile/${encodeURIComponent(profile.username ?? usernameParam)}`}
+          />
           <UserPredictionsList
-            items={recentPredictions}
-            seasonPrediction={seasonPrediction}
-            seasonYear={currentSeasonYear}
-            seasonOutcome={seasonOutcome}
+            key={overview.selectedYear}
+            items={overview.items}
+            seasonPrediction={overview.seasonPrediction}
+            seasonYear={overview.selectedYear}
+            seasonOutcome={overview.seasonOutcome}
             isOwnProfile={isOwnProfile}
             sharerName={shareUsername}
             sharerAvatarUrl={profile.avatar_url}
