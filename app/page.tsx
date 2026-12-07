@@ -95,6 +95,7 @@ const getCachedPredictionAvailability = unstable_cache(
     sessionDateStart: string,
     sessionDateEnd: string,
     meetingKey: number,
+    year: number,
   ) => {
     try {
       return await canMakePredictionForPublic(
@@ -104,6 +105,7 @@ const getCachedPredictionAvailability = unstable_cache(
           date_start: sessionDateStart,
           date_end: sessionDateEnd,
           meeting_key: meetingKey,
+          year,
         } as Session,
         meetingKey,
       )
@@ -198,6 +200,7 @@ export default async function HomePage() {
         heroEvent.session.date_start,
         heroEvent.session.date_end,
         heroEvent.meeting.meeting_key,
+        heroEvent.session.year,
       )
     : Promise.resolve(
         { canPredict: false, reason: 'No upcoming race' } as { canPredict: boolean; reason?: string }

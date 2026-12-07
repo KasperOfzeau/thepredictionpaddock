@@ -22,6 +22,13 @@ async function fetchDriversForSessionKey(sessionKey: number): Promise<Driver[]> 
   return dedupeByDriverNumber(await res.json())
 }
 
+async function fetchMeetingYear(meetingKey: number): Promise<number | null> {
+  const res = await openf1Fetch(`/meetings?meeting_key=${meetingKey}`, { next: { revalidate: 60 } })
+  if (!res.ok) return null
+  const meetings: { year: number }[] = await res.json()
+  return meetings[0]?.year ?? null
+}
+
 interface OpenF1SessionSummary {
   session_key: number
   date_start: string
@@ -47,11 +54,16 @@ async function fetchCompletedSessionsForMeeting(meetingKey: number): Promise<Ope
  * of this weekend (Race > Qualifying > Practice 3 > Practice 2 > Practice 1,
  * whichever has finished) rather than the meeting-wide aggregate, so a
  * rookie who only drove Practice 1 doesn't linger in the list once the
- * regular driver is back for Practice 2 onward. Falls back to the most
- * recently completed meeting's roster when nothing has run yet this
- * weekend. Server-only: calls OpenF1 directly with the premium bearer token.
+ * regular driver is back for Practice 2 onward. Falls back to the latest
+ * meeting's roster when nothing has run yet this weekend, but only if that
+ * meeting (testing included) belongs to the same season: predictions store
+ * driver numbers, and those can change between seasons. Empty until then.
+ * Server-only: calls OpenF1 directly with the premium bearer token.
  */
-export async function getDriverRosterForUpcomingMeeting(meetingKey: number): Promise<Driver[]> {
+export async function getDriverRosterForUpcomingMeeting(
+  meetingKey: number,
+  seasonYear: number
+): Promise<Driver[]> {
   const completedSessions = await fetchCompletedSessionsForMeeting(meetingKey)
 
   for (const s of completedSessions) {
@@ -59,5 +71,9 @@ export async function getDriverRosterForUpcomingMeeting(meetingKey: number): Pro
     if (drivers.length > 0) return drivers
   }
 
-  return fetchDriversForMeetingKey('latest')
+  const latestRoster = await fetchDriversForMeetingKey('latest')
+  if (latestRoster.length === 0) return []
+
+  const latestYear = await fetchMeetingYear(latestRoster[0].meeting_key)
+  return latestYear === seasonYear ? latestRoster : []
 }

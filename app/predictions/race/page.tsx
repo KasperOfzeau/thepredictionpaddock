@@ -82,7 +82,7 @@ export default async function RacePredictionPage() {
   }
 
   const [drivers, qualifyingSession] = await Promise.all([
-    getDriverRosterForUpcomingMeeting(meeting.meeting_key),
+    getDriverRosterForUpcomingMeeting(meeting.meeting_key, session.year),
     getQualifyingSessionForEvent(session, meeting.meeting_key),
   ])
   const qualifyingHappened = qualifyingSession

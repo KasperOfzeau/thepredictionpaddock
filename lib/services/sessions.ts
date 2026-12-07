@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { getAdminClientIfAvailable } from '@/lib/supabase/admin'
 import { openf1Fetch } from '@/lib/services/openf1'
 import type { Session } from '@/lib/types'
 
@@ -148,12 +149,43 @@ export async function getLastRaceOrSprintForMeeting(
 // Sync: OpenF1 API → DB
 // -----------------------------------------------------------------------------
 
+/** OpenF1 sessions → `sessions` rows: only the relevant, non-cancelled ones. */
+export function toSessionRows(apiSessions: Record<string, unknown>[]) {
+  return apiSessions
+    .filter(
+      (s) =>
+        s.is_cancelled !== true &&
+        RELEVANT_SESSION_NAMES.includes(s.session_name as (typeof RELEVANT_SESSION_NAMES)[number])
+    )
+    .map((s) => ({
+      session_key: s.session_key as number,
+      session_type: s.session_type,
+      session_name: s.session_name,
+      date_start: s.date_start,
+      date_end: s.date_end,
+      meeting_key: s.meeting_key as number,
+      circuit_key: s.circuit_key,
+      circuit_short_name: s.circuit_short_name,
+      country_key: s.country_key,
+      country_code: s.country_code,
+      country_name: s.country_name,
+      location: s.location,
+      gmt_offset: s.gmt_offset,
+      year: s.year,
+    }))
+}
+
 export async function syncSessionsForMeeting(
   supabase: Awaited<ReturnType<typeof createClient>>,
   meetingKey: number
 ): Promise<void> {
   const res = await openf1Fetch(`/sessions?meeting_key=${meetingKey}`, OPENF1_FETCH_OPTIONS)
   if (!res.ok) {
+    // OpenF1 answers 404 for "no results": nothing published yet.
+    if (res.status === 404) {
+      console.log(`No sessions published yet for meeting ${meetingKey}`)
+      return
+    }
     if (res.status === 401) {
       console.warn(
         `Skipping sessions sync for meeting ${meetingKey}: OpenF1 is temporarily unavailable during a live session`
@@ -163,34 +195,15 @@ export async function syncSessionsForMeeting(
     throw new Error(`Sessions API request failed: ${res.statusText}`)
   }
 
-  const sessions = await res.json()
-  const relevant = sessions.filter((s: { session_name: string }) =>
-    RELEVANT_SESSION_NAMES.includes(s.session_name as (typeof RELEVANT_SESSION_NAMES)[number])
-  )
-
-  if (!relevant.length) {
+  const rows = toSessionRows(await res.json())
+  if (!rows.length) {
     console.log(`No race/sprint/qualifying sessions found for meeting ${meetingKey}`)
     return
   }
 
-  const rows = relevant.map((s: Record<string, unknown>) => ({
-    session_key: s.session_key,
-    session_type: s.session_type,
-    session_name: s.session_name,
-    date_start: s.date_start,
-    date_end: s.date_end,
-    meeting_key: s.meeting_key,
-    circuit_key: s.circuit_key,
-    circuit_short_name: s.circuit_short_name,
-    country_key: s.country_key,
-    country_code: s.country_code,
-    country_name: s.country_name,
-    location: s.location,
-    gmt_offset: s.gmt_offset,
-    year: s.year,
-  }))
-
-  const { error } = await supabase.from('sessions').upsert(rows, {
+  // Any visitor's page view can trigger this sync, so don't depend on their RLS rights.
+  const writer = getAdminClientIfAvailable() ?? supabase
+  const { error } = await writer.from('sessions').upsert(rows, {
     onConflict: 'session_key',
     ignoreDuplicates: false,
   })
